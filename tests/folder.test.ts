@@ -174,6 +174,17 @@ describe('хранение данных в папке', () => {
     expect(f.files.get(DATA_FILE)).toBe('{ это не json'); // чужой файл не трогаем
   });
 
+  it('две записи подряд (в одну миллисекунду) получают разные метки', async () => {
+    const f = fakeFolder();
+    configureFolderStore(f.backend, memoryMeta());
+    await chooseFolder();
+    await saveToFolder();
+    const a = JSON.parse(f.files.get(DATA_FILE)!).exportedAt;
+    await saveToFolder();
+    const b = JSON.parse(f.files.get(DATA_FILE)!).exportedAt;
+    expect(a).not.toBe(b);
+  });
+
   it('markDirty без выбранной папки ничего не планирует', () => {
     configureFolderStore(fakeFolder().backend, memoryMeta());
     markDirty();

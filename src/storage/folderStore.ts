@@ -112,6 +112,8 @@ export async function saveToFolder(): Promise<void> {
   const f = getFolder();
   if (!backend || !f) throw new Error('Папка не выбрана');
   const data = await buildBackup({ audio: false });
+  // Метка должна быть уникальной даже при двух записях в одну миллисекунду, иначе файл можно принять за «уже загруженный».
+  data.exportedAt = `${data.exportedAt}#${Math.random().toString(36).slice(2, 8)}`;
   try {
     await backend.write(f.uri, DATA_FILE, JSON.stringify(data));
     patchMeta({ savedAt: data.exportedAt, dirty: false, lastSavedAt: Date.now(), error: null });
