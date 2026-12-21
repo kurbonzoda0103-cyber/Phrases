@@ -10,7 +10,7 @@ phrases-backup*
 my-phrases*
 
 # Android-проект создаётся при сборке в GitHub Actions
-android/
+/android/
 
 # Ключ подписи APK — НИКОГДА не коммитить
 .signing/
