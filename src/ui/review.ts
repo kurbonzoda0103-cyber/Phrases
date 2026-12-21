@@ -1,0 +1,132 @@
+import { listCards, listPhrases, saveCards } from '../db/repo';
+import { buildQueue, isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
+import { playSide, stopAll } from '../speech/player';
+import type { CardRec, Lang, Phrase } from '../types';
+import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
+import { directionsOf, newLeftToday } from './home';
+
+const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
+const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
+
+export const reviewScreen: Screen = async (root) => {
+  const [phrases, cards] = await Promise.all([listPhrases(), listCards()]);
+  const byId = new Map<string, Phrase>(phrases.map((p) => [p.id, p]));
+  const s0 = getSettings();
+  const ids = s0.deck ? new Set(phrases.filter((p) => p.deck === s0.deck).map((p) => p.id)) : null;
+  const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
+  const q = buildQueue(cards, created, { directions: directionsOf(s0.direction), newLimit: newLeftToday(), phraseIds: ids });
+  const queue: CardRec[] = [...q.due, ...q.fresh];
+  const total = queue.length;
+  let done = 0;
+  let alive = true;
+
+  const sides = (c: CardRec) => {
+    const p = byId.get(c.phraseId)!;
+    const frontLang: Lang = c.dir === 'en-ru' ? 'en' : 'ru';
+    const backLang: Lang = frontLang === 'en' ? 'ru' : 'en';
+    return { p, frontLang, backLang, front: p[frontLang], back: p[backLang] };
+  };
+
+  async function speakSide(c: CardRec, which: 'front' | 'back', note: HTMLElement): Promise<void> {
+    const { p, frontLang, backLang, front, back } = sides(c);
+    note.textContent = '';
+    const lang = which === 'front' ? frontLang : backLang;
+    const r = await playSide(p.id, lang, which === 'front' ? front : back, getSettings());
+    if (r === 'none' && alive) {
+      note.textContent = '🔇 Звука нет: нет вашего файла, а голос телефона не ответил. Подсказка — в «Настройках».';
+    }
+  }
+
+  function showCard(): void {
+    if (!alive) return;
+    const c = queue[0];
+    if (!c) return showDone();
+    const { front, frontLang } = sides(c);
+    root.innerHTML = `
+      <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
+        <span class="muted">Осталось: ${queue.length}</span></div>
+      <div class="card flash">
+        <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
+        <div class="text">${esc(front)}</div>
+        <button class="small" id="say-front" aria-label="Повторить звук">🔊 Повторить</button>
+        <p class="note" id="note-front"></p>
+      </div>
+      <button class="primary" id="show">Показать</button>`;
+    $(root, '#exit').addEventListener('click', exit);
+    $(root, '#say-front').addEventListener('click', () => void speakSide(c, 'front', $(root, '#note-front')));
+    $(root, '#show').addEventListener('click', () => showAnswer(c));
+    if (getSettings().autoSpeak) void speakSide(c, 'front', $(root, '#note-front'));
+  }
+
+  function showAnswer(c: CardRec): void {
+    const { p, front, frontLang, back, backLang } = sides(c);
+    const iv = previewIntervals(c.fsrs);
+    root.innerHTML = `
+      <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
+        <span class="muted">Осталось: ${queue.length}</span></div>
+      <div class="card flash">
+        <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
+        <div class="text dim">${esc(front)}</div>
+        <button class="small" id="say-front">🔊</button>
+        <hr>
+        <div class="lang">${backLang === 'en' ? 'English' : 'Русский'}</div>
+        <div class="text">${esc(back)}</div>
+        ${p.example ? `<p class="example">${esc(p.example)}</p>` : ''}
+        <button class="small" id="say-back" aria-label="Повторить звук">🔊 Повторить</button>
+        <p class="note" id="note-back"></p>
+      </div>
+      <div class="grades">
+        ${GRADES.map((g) => `<button class="grade ${g}" data-g="${g}">${GRADE_LABEL[g]}<small>${iv[g]}</small></button>`).join('')}
+      </div>`;
+    $(root, '#exit').addEventListener('click', exit);
+    const noteB = $(root, '#note-back');
+    $(root, '#say-front').addEventListener('click', () => void speakSide(c, 'front', noteB));
+    $(root, '#say-back').addEventListener('click', () => void speakSide(c, 'back', noteB));
+    root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) =>
+      b.addEventListener('click', () => void rate(c, b.dataset.g as Grade)),
+    );
+    if (getSettings().autoSpeak) void speakSide(c, 'back', noteB);
+  }
+
+  async function rate(c: CardRec, g: Grade): Promise<void> {
+    stopAll();
+    const wasNew = isNew(c);
+    const now = new Date();
+    const updated: CardRec = { ...c, fsrs: review(c.fsrs, g, now) };
+    queue.shift();
+    done++;
+    if (updated.fsrs.due - now.getTime() < SOON_MS) queue.push(updated);
+    try {
+      await saveCards([updated]);
+      if (wasNew) {
+        const st = getSettings().newToday;
+        const count = (st.date === todayKey() ? st.count : 0) + 1;
+        await patchSettings({ newToday: { date: todayKey(), count } });
+      }
+    } catch {
+      toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
+    }
+    showCard();
+  }
+
+  function showDone(): void {
+    root.innerHTML = `
+      <div class="card center">
+        <div class="big">🎉</div>
+        <h2>Готово!</h2>
+        <p>Оценок за сессию: ${done}${total ? ` (карточек: ${total})` : ''}.</p>
+        <button class="primary" id="home">На главную</button>
+      </div>`;
+    $(root, '#home').addEventListener('click', () => go('#/'));
+  }
+
+  function exit(): void {
+    go('#/');
+  }
+
+  showCard();
+  return () => {
+    alive = false;
+    stopAll();
+  };
+};

@@ -1,0 +1,10 @@
+node_modules
+dist
+*.local
+# Личные данные никогда не попадают в репозиторий
+backup*.json
+phrases-backup*
+*.mp3
+*.m4a
+*.wav
+my-phrases*

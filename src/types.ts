@@ -1,0 +1,69 @@
+export type Lang = 'en' | 'ru';
+export type Direction = 'en-ru' | 'ru-en';
+export type DirectionSetting = Direction | 'both';
+
+export interface Phrase {
+  id: string;
+  en: string;
+  ru: string;
+  example: string;
+  deck: string;
+  createdAt: number;
+}
+
+/** Состояние карточки FSRS в виде простых чисел (даты — миллисекунды), чтобы хранить и копировать. */
+export interface FsrsData {
+  due: number;
+  stability: number;
+  difficulty: number;
+  scheduled_days: number;
+  reps: number;
+  lapses: number;
+  learning_steps: number;
+  state: number; // 0 новая, 1 учится, 2 повторение, 3 заново
+  last_review: number | null;
+}
+
+/** Одна карточка = одна фраза в одном направлении. Прогресс у каждой свой. */
+export interface CardRec {
+  id: string; // `${phraseId}:${dir}`
+  phraseId: string;
+  dir: Direction;
+  fsrs: FsrsData;
+}
+
+export interface AudioRec {
+  key: string; // `${phraseId}:${lang}`
+  phraseId: string;
+  lang: Lang;
+  name: string;
+  type: string;
+  blob: Blob;
+}
+
+export interface VoiceSetting {
+  uri: string; // '' = выбрать автоматически
+  rate: number;
+}
+
+export interface Settings {
+  autoSpeak: boolean;
+  newPerDay: number;
+  direction: DirectionSetting;
+  deck: string; // '' = все колоды
+  theme: 'auto' | 'light' | 'dark';
+  voices: Record<Lang, VoiceSetting>;
+  newToday: { date: string; count: number };
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  autoSpeak: true,
+  newPerDay: 8,
+  direction: 'both',
+  deck: '',
+  theme: 'auto',
+  voices: { en: { uri: '', rate: 0.9 }, ru: { uri: '', rate: 1 } },
+  newToday: { date: '', count: 0 },
+};
+
+export const DEFAULT_DECK = 'Основная';
