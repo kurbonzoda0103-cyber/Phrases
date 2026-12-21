@@ -14,6 +14,11 @@
   --g-hard: #fbe7c8;
   --g-good: #dcebd0;
   --g-easy: #d6e6ef;
+  /* Безопасные зоны: строка состояния, системная навигация, вырезы. В APK значения даёт Capacitor (--safe-area-inset-*). */
+  --safe-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
+  --safe-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  --safe-left: max(var(--safe-area-inset-left, 0px), env(safe-area-inset-left, 0px));
+  --safe-right: max(var(--safe-area-inset-right, 0px), env(safe-area-inset-right, 0px));
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -40,7 +45,10 @@ body {
   font-size: 18px;
   line-height: 1.45;
 }
-main { max-width: 640px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
+main {
+  max-width: 640px; margin: 0 auto;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(96px + var(--safe-bottom)) calc(16px + var(--safe-left));
+}
 h1 { font-family: var(--serif); font-size: 28px; margin: 8px 0 12px; }
 h2 { font-size: 20px; margin: 0 0 8px; }
 p { margin: 8px 0; }
@@ -75,7 +83,7 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
 
 nav#nav {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex;
-  background: var(--card); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom);
+  background: var(--card); border-top: 1px solid var(--border); padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 nav#nav[hidden] { display: none; }
 nav#nav a {
@@ -111,7 +119,7 @@ nav#nav a.active { color: var(--accent); font-weight: 700; }
 .prow.error { border-color: var(--bad); } .prow.error .tag { color: var(--bad); }
 .prow.ok .tag { color: var(--ok); }
 #toast {
-  position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 10;
+  position: fixed; left: 16px; right: 16px; bottom: calc(80px + var(--safe-bottom)); z-index: 10;
   background: var(--text); color: var(--bg); padding: 12px 16px; border-radius: 12px; text-align: center;
   opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 600px; margin: 0 auto;
 }

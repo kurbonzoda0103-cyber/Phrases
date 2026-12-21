@@ -23,6 +23,20 @@ export function applyTheme(): void {
   const root = document.documentElement;
   if (settings.theme === 'auto') delete root.dataset.theme;
   else root.dataset.theme = settings.theme;
+  void syncSystemBars();
+}
+
+/** В APK: значки строки состояния и навигации должны быть читаемы на фоне выбранной темы. */
+async function syncSystemBars(): Promise<void> {
+  try {
+    const { Capacitor, SystemBars, SystemBarsStyle } = await import('@capacitor/core');
+    if (!Capacitor.isNativePlatform()) return;
+    const dark =
+      settings.theme === 'dark' || (settings.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+  } catch {
+    /* в браузере и в старых WebView это не нужно */
+  }
 }
 
 export function esc(s: string): string {
