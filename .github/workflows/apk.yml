@@ -50,6 +50,18 @@ jobs:
           npx cap sync android
           # номер версии растёт с каждой сборкой — иначе Android не обновит приложение поверх старого
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          # системный синтезатор речи: наш плагин и запись о нём в манифесте
+          PKG=android/app/src/main/java/app/phrases/learn
+          test -f "$PKG/MainActivity.java"
+          cp native/android/*.java "$PKG/"
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          q = '    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n'
+          assert '</manifest>' in s
+          open(p, 'w', encoding='utf-8').write(s.replace('</manifest>', q + '</manifest>'))
+          PY
+          grep -c TTS_SERVICE android/app/src/main/AndroidManifest.xml
           # иконка приложения
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             cp public/icon-192.png android/app/src/main/res/mipmap-$d/ic_launcher.png

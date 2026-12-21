@@ -1,7 +1,8 @@
 // Воспроизведение стороны карточки. Порядок: свой файл → голос телефона → сообщение «звука нет».
 import { getAudio } from '../db/repo';
 import type { Lang, Settings } from '../types';
-import { speakAsync, speechSupported, stopSpeaking, voicesFor } from './voices';
+import { speakText, stopSpeech } from './tts';
+import { speechSupported } from './voices';
 
 // Один общий <audio>: его «разблокировка» кнопкой «Начать» действует на все следующие файлы.
 const el = new Audio();
@@ -26,7 +27,7 @@ export function unlockAudio(): void {
 
 export function stopAll(): void {
   el.pause();
-  stopSpeaking();
+  stopSpeech();
 }
 
 export type PlayResult = 'file' | 'voice' | 'none' | 'skipped';
@@ -42,12 +43,6 @@ function playFile(blob: Blob): Promise<boolean> {
   });
 }
 
-export function pickVoice(lang: Lang, settings: Settings): SpeechSynthesisVoice | null {
-  if (!speechSupported()) return null;
-  const list = voicesFor(window.speechSynthesis.getVoices(), lang);
-  return list.find((v) => v.voiceURI === settings.voices[lang].uri) ?? list[0] ?? null;
-}
-
 export async function playSide(phraseId: string, lang: Lang, text: string, settings: Settings): Promise<PlayResult> {
   stopAll();
   const mine = ++seq;
@@ -59,6 +54,6 @@ export async function playSide(phraseId: string, lang: Lang, text: string, setti
     /* идём дальше к голосу */
   }
   if (mine !== seq) return 'skipped';
-  if (await speakAsync(text, lang, pickVoice(lang, settings), settings.voices[lang].rate)) return 'voice';
+  if (await speakText(text, lang, { voiceId: settings.voices[lang].uri, rate: settings.voices[lang].rate })) return 'voice';
   return mine === seq ? 'none' : 'skipped';
 }

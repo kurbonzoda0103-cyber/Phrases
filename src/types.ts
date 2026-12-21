@@ -53,6 +53,7 @@ export interface Settings {
   deck: string; // '' = все колоды
   theme: 'auto' | 'light' | 'dark';
   voices: Record<Lang, VoiceSetting>;
+  ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
   newToday: { date: string; count: number };
 }
 
@@ -63,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   deck: '',
   theme: 'auto',
   voices: { en: { uri: '', rate: 0.9 }, ru: { uri: '', rate: 1 } },
+  ttsEngine: '',
   newToday: { date: '', count: 0 },
 };
 

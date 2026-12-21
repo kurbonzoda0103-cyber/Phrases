@@ -1,5 +1,7 @@
 import { backupFileName, buildBackup, parseBackup, restoreBackup, BackupError } from '../backup/backup';
-import { speak, speechSupported, voicesFor, watchVoices } from '../speech/voices';
+import { isNative, nativeEngines, nativeOpenInstall, nativeOpenSettings, nativeVoices } from '../speech/native';
+import { speakText } from '../speech/tts';
+import { speechSupported, voiceMatchesLang, watchVoices } from '../speech/voices';
 import { stopAll } from '../speech/player';
 import { listPhrases } from '../db/repo';
 import type { DirectionSetting, Lang, Settings } from '../types';
@@ -32,6 +34,16 @@ export const settingsScreen: Screen = (root) => {
           <option value="dark">Тёмная</option>
         </select>
       </label>
+    </div>
+    <div class="card" id="engine-card" hidden>
+      <h2>Синтез речи Android</h2>
+      <label>Движок
+        <select id="engine"></select>
+      </label>
+      <p class="muted" id="engine-help"></p>
+      <button id="tts-install">Установить голосовые данные</button>
+      <button id="tts-settings">Системные настройки синтеза речи</button>
+      <button id="tts-refresh">Обновить список голосов</button>
     </div>
     ${(['en', 'ru'] as Lang[])
       .map(
@@ -78,27 +90,83 @@ export const settingsScreen: Screen = (root) => {
   );
 
   // ---- голоса ----
-  let voices: SpeechSynthesisVoice[] = [];
-  const stopWatch = watchVoices((v) => {
-    voices = v;
-    drawVoices();
-  });
+  interface VoiceItem {
+    id: string;
+    label: string;
+    lang: string;
+  }
+  let items: VoiceItem[] = [];
+  let loadError = '';
+  const native = isNative();
+
   function drawVoices(): void {
     for (const l of ['en', 'ru'] as Lang[]) {
       const box = $(root, `[data-lang="${l}"]`);
       const sel = $<HTMLSelectElement>(box, '[data-voice]');
-      const list = voicesFor(voices, l);
+      const list = items.filter((v) => voiceMatchesLang(v, l)).sort((a, b) => a.label.localeCompare(b.label));
       sel.innerHTML =
         `<option value="">Выбрать автоматически</option>` +
-        list.map((v) => `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
-      sel.value = list.some((v) => v.voiceURI === getSettings().voices[l].uri) ? getSettings().voices[l].uri : '';
-      $(box, '[data-help]').textContent = !speechSupported()
-        ? 'Браузер не умеет озвучивать текст.'
-        : voices.length && !list.length
-          ? 'Голоса для этого языка нет. Android: Настройки → Язык и ввод → Синтез речи → Google → Установить голосовые данные. iPhone: Настройки → Универсальный доступ → Устный контент → Голоса.'
-          : '';
+        list.map((v) => `<option value="${esc(v.id)}">${esc(v.label)}</option>`).join('');
+      const cur = getSettings().voices[l].uri;
+      sel.value = list.some((v) => v.id === cur) ? cur : '';
+      $(box, '[data-help]').textContent = loadError
+        ? loadError
+        : !native && !speechSupported()
+          ? 'Браузер не умеет озвучивать текст.'
+          : items.length && !list.length
+            ? native
+              ? 'Для этого языка в выбранном движке нет голосов. Нажмите «Установить голосовые данные» или выберите другой движок.'
+              : 'Голоса для этого языка нет. Android: Настройки → Язык и ввод → Синтез речи → Google → Установить голосовые данные. iPhone: Настройки → Универсальный доступ → Устный контент → Голоса.'
+            : native && !items.length
+              ? 'Загружаю список голосов…'
+              : `Голосов: ${list.length}`;
     }
   }
+
+  let stopWatch = () => {};
+  async function loadNative(): Promise<void> {
+    try {
+      const engine = getSettings().ttsEngine;
+      const [engines, voices] = await Promise.all([nativeEngines(engine), nativeVoices(engine)]);
+      const sel = $<HTMLSelectElement>(root, '#engine');
+      sel.innerHTML = engines
+        .map((e) => `<option value="${esc(e.name)}">${esc(e.label)}${e.isDefault ? ' (по умолчанию)' : ''}</option>`)
+        .join('');
+      sel.value = engine && engines.some((e) => e.name === engine) ? engine : engines.find((e) => e.isDefault)?.name ?? '';
+      $(root, '#engine-help').textContent = engines.length
+        ? `Найдено движков: ${engines.length}. Голосов: ${voices.length}.`
+        : 'Движков синтеза речи на телефоне нет. Установите «Службы распознавания речи от Google» из Google Play.';
+      items = voices.map((v) => ({
+        id: v.name,
+        label: `${v.name} (${v.lang})${v.network ? ' — нужен интернет' : ''}`,
+        lang: v.lang,
+      }));
+      loadError = '';
+    } catch (e) {
+      items = [];
+      loadError = 'Не удалось получить голоса телефона: ' + (e instanceof Error ? e.message : String(e));
+      $(root, '#engine-help').textContent = loadError;
+    }
+    drawVoices();
+  }
+
+  if (native) {
+    $(root, '#engine-card').hidden = false;
+    $(root, '#engine').addEventListener('change', async (e) => {
+      await patchSettings({ ttsEngine: (e.target as HTMLSelectElement).value });
+      await loadNative();
+    });
+    $(root, '#tts-install').addEventListener('click', () => void nativeOpenInstall().catch((e) => toast(String(e.message ?? e))));
+    $(root, '#tts-settings').addEventListener('click', () => void nativeOpenSettings().catch((e) => toast(String(e.message ?? e))));
+    $(root, '#tts-refresh').addEventListener('click', () => void loadNative());
+    void loadNative();
+  } else {
+    stopWatch = watchVoices((v) => {
+      items = v.map((x) => ({ id: x.voiceURI, label: `${x.name} (${x.lang})`, lang: x.lang }));
+      drawVoices();
+    });
+  }
+
   for (const l of ['en', 'ru'] as Lang[]) {
     const box = $(root, `[data-lang="${l}"]`);
     const rate = $<HTMLInputElement>(box, '[data-rate]');
@@ -112,14 +180,12 @@ export const settingsScreen: Screen = (root) => {
     $(box, '[data-voice]').addEventListener('change', (e) => setVoice({ uri: (e.target as HTMLSelectElement).value }));
     rate.addEventListener('input', showRate);
     rate.addEventListener('change', () => setVoice({ rate: Number(rate.value) }));
-    $(box, '[data-test]').addEventListener('click', () => {
-      const uri = $<HTMLSelectElement>(box, '[data-voice]').value;
-      const v = voicesFor(voices, l);
-      speak(SAMPLE[l], l, {
-        voice: v.find((x) => x.voiceURI === uri) ?? v[0] ?? null,
+    $(box, '[data-test]').addEventListener('click', async () => {
+      const ok = await speakText(SAMPLE[l], l, {
+        voiceId: $<HTMLSelectElement>(box, '[data-voice]').value,
         rate: Number(rate.value),
-        onEvent: (e) => e === 'silent' && toast('Звук не пошёл. Проверьте громкость и установленный голос.'),
       });
+      if (!ok) toast('Звук не пошёл. Проверьте громкость и установленный голос.');
     });
   }
   drawVoices();
