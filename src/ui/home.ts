@@ -89,7 +89,7 @@ export const homeScreen: Screen = async (root) => {
     <canvas class="sky" aria-hidden="true"></canvas>
     <div class="home-ui">
       <header class="home-top">
-        <span class="mark">Фразы</span>
+        <span class="mark">Echo</span>
         ${empty ? '' : `<div class="days" role="img" aria-label="Дни, когда вы занимались, за последнюю неделю">${dots}</div>`}
       </header>
       <div class="home-mid">

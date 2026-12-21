@@ -58,7 +58,7 @@ export function showFolderSetup(root: HTMLElement, reason: 'first' | 'lost'): Pr
         <button class="primary cta" id="pick">Выбрать папку</button>
         <p class="note" id="err"></p>
       </section>
-      <p class="muted center">Совет: создайте для этого отдельную папку, например «Фразы». Доступ нужен только к ней.</p>`;
+      <p class="muted center">Совет: создайте для этого отдельную папку, например «Echo». Доступ нужен только к ней.</p>`;
     const btn = $<HTMLButtonElement>(root, '#pick');
     btn.addEventListener('click', async () => {
       btn.disabled = true;

@@ -1,6 +1,6 @@
 {
   "appId": "app.phrases.learn",
-  "appName": "Фразы",
+  "appName": "Echo",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
-        name: 'Фразы',
-        short_name: 'Фразы',
+        name: 'Echo',
+        short_name: 'Echo',
         description: 'Заучивание английских фраз',
         lang: 'ru',
         start_url: './',
