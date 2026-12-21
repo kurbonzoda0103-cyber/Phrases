@@ -1,0 +1,81 @@
+name: Сборка APK для Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Проверка ключа подписи
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "Не заданы секреты KEYSTORE_BASE64 и KEYSTORE_PASSWORD — APK не собираем."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v4
+        if: env.SKIP != '1'
+      - uses: actions/setup-node@v4
+        if: env.SKIP != '1'
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: env.SKIP != '1'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Сборка веб-приложения
+        if: env.SKIP != '1'
+        run: |
+          npm ci
+          npm run build
+      - name: Android-проект
+        if: env.SKIP != '1'
+        run: |
+          npx cap add android
+          npx cap sync android
+          # номер версии растёт с каждой сборкой — иначе Android не обновит приложение поверх старого
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          # иконка приложения
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp public/icon-192.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+            cp public/icon-192.png android/app/src/main/res/mipmap-$d/ic_launcher_round.png
+            cp public/icon-192.png android/app/src/main/res/mipmap-$d/ic_launcher_foreground.png
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+      - name: Сборка APK
+        if: env.SKIP != '1'
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Подпись APK
+        if: env.SKIP != '1'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/phrases.p12"
+          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/phrases.p12" --ks-pass env:KEYSTORE_PASSWORD \
+            --out phrases.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs phrases.apk | head -3
+          rm -f "$RUNNER_TEMP/phrases.p12"
+      - name: Публикация APK
+        if: env.SKIP != '1'
+        run: |
+          gh release delete apk-latest --cleanup-tag -y || true
+          gh release create apk-latest phrases.apk \
+            --title "Фразы для Android" \
+            --notes "Последняя сборка APK (версия 1.${{ github.run_number }}). Ссылка постоянная: она всегда ведёт на свежую версию. Личных данных здесь нет."

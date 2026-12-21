@@ -8,3 +8,12 @@ phrases-backup*
 *.m4a
 *.wav
 my-phrases*
+
+# Android-проект создаётся при сборке в GitHub Actions
+android/
+
+# Ключ подписи APK — НИКОГДА не коммитить
+.signing/
+*.p12
+*.jks
+*.keystore

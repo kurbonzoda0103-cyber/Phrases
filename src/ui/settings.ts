@@ -131,16 +131,28 @@ export const settingsScreen: Screen = (root) => {
     msg.textContent = 'Готовлю файл…';
     try {
       const data = await buildBackup();
-      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = backupFileName();
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      const json = JSON.stringify(data);
+      const name = backupFileName();
+      const { Capacitor } = await import('@capacitor/core');
+      if (Capacitor.isNativePlatform()) {
+        // В приложении для Android обычное скачивание не работает: сохраняем файл и открываем «Поделиться»
+        // (там можно выбрать «Сохранить на диск», Google Диск, Telegram и т. п.).
+        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+        const { Share } = await import('@capacitor/share');
+        const saved = await Filesystem.writeFile({ path: name, data: json, directory: Directory.Cache, encoding: Encoding.UTF8 });
+        await Share.share({ title: name, files: [saved.uri] });
+      } else {
+        const blob = new Blob([json], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      }
       msg.className = 'status ok';
-      msg.textContent = `Готово: фраз ${data.phrases.length}, аудио ${data.audio.length}. Файл ${backupFileName()} в «Загрузках».`;
+      msg.textContent = `Готово: фраз ${data.phrases.length}, аудио ${data.audio.length}. Файл: ${name}.`;
     } catch {
       msg.className = 'status bad';
       msg.textContent = 'Не удалось сделать копию.';

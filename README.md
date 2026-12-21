@@ -61,3 +61,15 @@ npm run dev
 Код лежит в репозитории `kurbonzoda0103-cyber/Phrases`. При каждой отправке в ветку `main` GitHub сам
 прогоняет тесты, собирает приложение и выкладывает его (файл `.github/workflows/deploy.yml`).
 Обновление: `git push` — и через минуту приложение на телефоне обновится при открытии с интернетом.
+
+## Android-приложение (APK)
+
+APK собирает GitHub Actions (бесплатно, `.github/workflows/apk.yml`): веб-приложение упаковывается
+через Capacitor и подписывается личным ключом. Готовый файл всегда лежит по постоянной ссылке:
+https://github.com/kurbonzoda0103-cyber/Phrases/releases/download/apk-latest/phrases.apk
+
+Для сборки нужны два секрета репозитория (Settings → Secrets and variables → Actions): `KEYSTORE_BASE64` и
+`KEYSTORE_PASSWORD`. Ключ подписи хранится только у владельца (папка `.signing/` не попадает в git).
+Без этого ключа обновить уже установленный APK поверх старого нельзя — берегите копию папки `.signing/`.
+
+Данные в APK хранятся отдельно от данных в браузере: переносите их через резервную копию.
