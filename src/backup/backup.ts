@@ -39,11 +39,12 @@ export function base64ToBlob(b64: string, type: string): Blob {
   return new Blob([bytes], { type });
 }
 
-export async function buildBackup(): Promise<BackupFile> {
+export async function buildBackup(opts: { audio?: boolean } = {}): Promise<BackupFile> {
+  const withAudio = opts.audio !== false;
   const [phrases, cards, audio, settingsRows] = await Promise.all([
     getAll<Phrase>('phrases'),
     getAll<CardRec>('cards'),
-    getAll<AudioRec>('audio'),
+    withAudio ? getAll<AudioRec>('audio') : Promise.resolve([] as AudioRec[]),
     getAll<{ key: string; value: Settings }>('settings'),
   ]);
   const backupAudio: BackupAudio[] = [];
@@ -112,7 +113,7 @@ export interface RestoreResult {
 }
 
 /** Заменить все данные содержимым копии (одной транзакцией: либо всё, либо ничего). */
-export async function restoreBackup(file: BackupFile): Promise<RestoreResult> {
+export async function restoreBackup(file: BackupFile, opts: { keepAudio?: boolean } = {}): Promise<RestoreResult> {
   const audio: AudioRec[] = file.audio.map((a) => ({
     key: a.key,
     phraseId: a.phraseId,
@@ -124,7 +125,8 @@ export async function restoreBackup(file: BackupFile): Promise<RestoreResult> {
   const settings = file.settings
     ? [{ key: 'main', value: { ...DEFAULT_SETTINGS, ...file.settings } }]
     : [];
-  await replaceAll({ phrases: file.phrases, cards: file.cards, audio, settings });
+  if (opts.keepAudio) await replaceAll({ phrases: file.phrases, cards: file.cards, settings });
+  else await replaceAll({ phrases: file.phrases, cards: file.cards, audio, settings });
   return { phrases: file.phrases.length, cards: file.cards.length, audio: audio.length };
 }
 

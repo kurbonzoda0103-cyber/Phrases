@@ -1,6 +1,9 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
+import { configureFolderStore, localStorageMeta, startupSync } from './storage/folderStore';
+import { isAndroidApp, nativeFolderBackend } from './storage/nativeFolder';
 import { initSettings, type Screen } from './ui/ctx';
+import { showFolderSetup } from './ui/folder';
 import { homeScreen } from './ui/home';
 import { importScreen } from './ui/import';
 import { deckScreen, editScreen, phrasesScreen } from './ui/phrases';
@@ -61,7 +64,15 @@ window.addEventListener('hashchange', () => void render());
 
 async function boot(): Promise<void> {
   try {
+    // В APK данные хранятся в папке, выбранной пользователем. В обычном браузере папки нет.
+    if (isAndroidApp()) configureFolderStore(nativeFolderBackend(), localStorageMeta());
     await initSettings();
+    const state = await startupSync();
+    if (state === 'need-folder' || state === 'lost-access') {
+      nav.hidden = true;
+      await showFolderSetup(view, state === 'need-folder' ? 'first' : 'lost');
+      await initSettings();
+    }
   } catch (e) {
     console.error(e);
     view.innerHTML =

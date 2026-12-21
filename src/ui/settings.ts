@@ -1,11 +1,12 @@
-import { backupFileName, buildBackup, parseBackup, restoreBackup, BackupError } from '../backup/backup';
+import { folderEnabled, getMeta, onStatusChange, saveToFolder } from '../storage/folderStore';
+import { pickFolderFlow } from './folder';
 import { isNative, nativeEngines, nativeOpenInstall, nativeOpenSettings, nativeVoices } from '../speech/native';
 import { speakText } from '../speech/tts';
 import { speechSupported, voiceMatchesLang, watchVoices } from '../speech/voices';
 import { stopAll } from '../speech/player';
 import { listPhrases } from '../db/repo';
 import type { DirectionSetting, Lang, Settings } from '../types';
-import { $, esc, getSettings, initSettings, patchSettings, toast, type Screen } from './ctx';
+import { $, esc, getSettings, patchSettings, toast, type Screen } from './ctx';
 
 const SAMPLE: Record<Lang, string> = { en: 'Hello! How are you today?', ru: 'Привет! Как у тебя дела?' };
 const NAME: Record<Lang, string> = { en: 'Английский', ru: 'Русский' };
@@ -57,15 +58,14 @@ export const settingsScreen: Screen = (root) => {
     </div>`,
       )
       .join('')}
-    <div class="card">
-      <h2>Резервная копия</h2>
-      <p class="muted">Один файл: фразы, прогресс и аудио. Храните его у себя — в приложение и на сайт он не попадает.</p>
-      <button id="export">⬇ Сохранить копию в файл</button>
-      <button id="import">⬆ Загрузить копию из файла</button>
-      <input type="file" id="file" accept=".json,application/json" hidden>
-      <p id="bk-msg" class="status"></p>
-    </div>
-    <p class="muted center" id="storage"></p>`;
+    <div class="card" id="folder-card" hidden>
+      <h2>Хранение данных</h2>
+      <p class="muted">Фразы, колоды и прогресс сохраняются в выбранной папке на телефоне.</p>
+      <p><b id="folder-name"></b></p>
+      <p class="status" id="folder-status"></p>
+      <button id="folder-save">Сохранить сейчас</button>
+      <button id="folder-change">Выбрать другую папку</button>
+    </div>`;
 
   $<HTMLSelectElement>(root, '#theme').value = s.theme;
   $<HTMLSelectElement>(root, '#dir').value = s.direction;
@@ -190,70 +190,49 @@ export const settingsScreen: Screen = (root) => {
   }
   drawVoices();
 
-  // ---- резервная копия ----
-  const msg = $(root, '#bk-msg');
-  $(root, '#export').addEventListener('click', async () => {
-    msg.className = 'status';
-    msg.textContent = 'Готовлю файл…';
-    try {
-      const data = await buildBackup();
-      const json = JSON.stringify(data);
-      const name = backupFileName();
-      const { Capacitor } = await import('@capacitor/core');
-      if (Capacitor.isNativePlatform()) {
-        // В приложении для Android обычное скачивание не работает: сохраняем файл и открываем «Поделиться»
-        // (там можно выбрать «Сохранить на диск», Google Диск, Telegram и т. п.).
-        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
-        const { Share } = await import('@capacitor/share');
-        const saved = await Filesystem.writeFile({ path: name, data: json, directory: Directory.Cache, encoding: Encoding.UTF8 });
-        await Share.share({ title: name, files: [saved.uri] });
-      } else {
-        const blob = new Blob([json], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  // ---- папка с данными (только в APK) ----
+  let offFolder = () => {};
+  if (folderEnabled()) {
+    const card = $(root, '#folder-card');
+    card.hidden = false;
+    const drawFolder = () => {
+      const m = getMeta();
+      $(root, '#folder-name').textContent = m.folder ? '📁 ' + m.folder.name : 'Папка не выбрана';
+      const st = $(root, '#folder-status');
+      st.className = 'status ' + (m.error ? 'bad' : m.dirty ? 'warn' : 'ok');
+      st.textContent = m.error
+        ? m.error
+        : m.dirty
+          ? 'Сохраняю…'
+          : m.lastSavedAt
+            ? 'Сохранено в ' + new Date(m.lastSavedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+            : 'Ещё не сохранялось';
+    };
+    drawFolder();
+    offFolder = onStatusChange(drawFolder);
+    $(root, '#folder-save').addEventListener('click', async () => {
+      try {
+        await saveToFolder();
+        toast('Сохранено в папку');
+      } catch {
+        toast('Не удалось сохранить. Выберите папку заново.');
       }
-      msg.className = 'status ok';
-      msg.textContent = `Готово: фраз ${data.phrases.length}, аудио ${data.audio.length}. Файл: ${name}.`;
-    } catch {
-      msg.className = 'status bad';
-      msg.textContent = 'Не удалось сделать копию.';
-    }
-  });
-  const file = $<HTMLInputElement>(root, '#file');
-  $(root, '#import').addEventListener('click', () => file.click());
-  file.addEventListener('change', async () => {
-    const f = file.files?.[0];
-    file.value = '';
-    if (!f) return;
-    try {
-      const data = parseBackup(await f.text());
-      if (!confirm(`В файле: фраз ${data.phrases.length}, аудио ${data.audio.length}.\nВсе текущие данные в приложении будут ЗАМЕНЕНЫ. Продолжить?`)) return;
-      const r = await restoreBackup(data);
-      await initSettings();
-      msg.className = 'status ok';
-      msg.textContent = `Загружено: фраз ${r.phrases}, карточек ${r.cards}, аудио ${r.audio}.`;
-    } catch (e) {
-      msg.className = 'status bad';
-      msg.textContent = e instanceof BackupError ? e.message : 'Не удалось загрузить файл.';
-    }
-  });
-
-  // ---- сведения о хранилище ----
-  void (async () => {
-    const st = navigator.storage;
-    if (!st?.persist) return;
-    const persisted = (await st.persisted?.()) || (await st.persist());
-    $(root, '#storage').textContent = persisted
-      ? 'Данные защищены от автоудаления браузером.'
-      : 'Браузер может удалить данные при нехватке места — делайте резервную копию.';
-  })();
+    });
+    $(root, '#folder-change').addEventListener('click', async () => {
+      try {
+        if (await pickFolderFlow()) {
+          drawFolder();
+          toast('Папка изменена');
+          location.hash = '#/';
+        }
+      } catch (e) {
+        toast('Не получилось: ' + (e instanceof Error ? e.message : String(e)));
+      }
+    });
+  }
 
   return () => {
+    offFolder();
     stopWatch();
     stopAll();
   };

@@ -1,5 +1,6 @@
 // Операции с фразами, карточками, аудио и настройками.
 import { get, getAll, putMany, remove, removeByIndex } from './db';
+import { markDirty } from '../storage/folderStore';
 import { newFsrsData } from '../srs/scheduler';
 import {
   DEFAULT_DECK,
@@ -43,22 +44,28 @@ export async function addPhrases(items: PhraseInput[], now = Date.now()): Promis
   }));
   await putMany('phrases', phrases);
   await putMany('cards', phrases.flatMap((p) => cardsFor(p.id, new Date(now))));
+  markDirty();
   return phrases;
 }
 
 export async function updatePhrase(p: Phrase): Promise<void> {
   await putMany('phrases', [{ ...p, en: p.en.trim(), ru: p.ru.trim(), example: p.example.trim(), deck: p.deck.trim() || DEFAULT_DECK }]);
+  markDirty();
 }
 
 export async function deletePhrase(id: string): Promise<void> {
   await remove('phrases', id);
   await removeByIndex('cards', 'phraseId', id);
   await removeByIndex('audio', 'phraseId', id);
+  markDirty();
 }
 
 export const listPhrases = () => getAll<Phrase>('phrases');
 export const listCards = () => getAll<CardRec>('cards');
-export const saveCards = (cards: CardRec[]) => putMany('cards', cards);
+export const saveCards = async (cards: CardRec[]) => {
+  await putMany('cards', cards);
+  markDirty();
+};
 
 // ---- аудио ----
 export const audioKey = (phraseId: string, lang: Lang) => `${phraseId}:${lang}`;
@@ -83,4 +90,7 @@ export async function loadSettings(): Promise<Settings> {
   };
 }
 
-export const saveSettings = (s: Settings) => putMany('settings', [{ key: 'main', value: s }]);
+export const saveSettings = async (s: Settings) => {
+  await putMany('settings', [{ key: 'main', value: s }]);
+  markDirty();
+};
