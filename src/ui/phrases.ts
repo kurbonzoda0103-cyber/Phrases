@@ -4,50 +4,82 @@ import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
 import { $, esc, getSettings, go, toast, type Screen } from './ctx';
 
 const MAX_SHOWN = 300;
+const ALL = '_all';
 
+function phraseItems(list: Phrase[]): string {
+  return (
+    list
+      .slice(0, MAX_SHOWN)
+      .map(
+        (p) =>
+          `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}</small></button>`,
+      )
+      .join('') + (list.length > MAX_SHOWN ? `<p class="muted center">Показаны первые ${MAX_SHOWN}. Уточните поиск.</p>` : '')
+  );
+}
+
+function bindItems(box: HTMLElement): void {
+  box.querySelectorAll<HTMLElement>('[data-id]').forEach((b) =>
+    b.addEventListener('click', () => go('#/phrase/' + encodeURIComponent(b.dataset.id!))),
+  );
+}
+
+/** Экран «Фразы»: кнопки добавления, поиск и список колод. Самих фраз здесь нет. */
 export const phrasesScreen: Screen = async (root) => {
-  const phrases = (await listPhrases()).sort((a, b) => b.createdAt - a.createdAt);
-  const decks = [...new Set(phrases.map((p) => p.deck))].sort();
+  const phrases = await listPhrases();
+  const counts = new Map<string, number>();
+  for (const p of phrases) counts.set(p.deck, (counts.get(p.deck) ?? 0) + 1);
+  const decks = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru'));
   root.innerHTML = `
-    <h1>Фразы <span class="muted">(${phrases.length})</span></h1>
+    <h1>Фразы</h1>
     <div class="row">
       <button class="primary" data-go="#/phrase/new">＋ Фраза</button>
-      <button data-go="#/import">📋 Списком</button>
+      <button data-go="#/import">＋ Списком</button>
     </div>
-    <input type="search" id="q" placeholder="Поиск…" autocomplete="off">
-    <select id="deck" aria-label="Колода"><option value="">Все колоды</option>${decks
-      .map((d) => `<option value="${esc(d)}">${esc(d)}</option>`)
-      .join('')}</select>
-    <div id="list"></div>`;
+    <input type="search" id="q" placeholder="Поиск по фразам…" autocomplete="off">
+    <div id="decks" class="decks">
+      <button class="item deck" data-deck="${ALL}"><b>Все колоды</b><small>${phrases.length}</small></button>
+      ${decks
+        .map(
+          (d) =>
+            `<button class="item deck" data-deck="${esc(encodeURIComponent(d))}"><b>${esc(d)}</b><small>${counts.get(d)}</small></button>`,
+        )
+        .join('')}
+    </div>
+    <div id="found" hidden></div>`;
   root.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go!)));
-  const list = $(root, '#list');
+  root.querySelectorAll<HTMLElement>('[data-deck]').forEach((b) =>
+    b.addEventListener('click', () => go('#/deck/' + b.dataset.deck)),
+  );
   const q = $<HTMLInputElement>(root, '#q');
-  const deck = $<HTMLSelectElement>(root, '#deck');
-
-  function draw(): void {
+  const decksBox = $(root, '#decks');
+  const found = $(root, '#found');
+  // Пока поиск пустой — видны только колоды. Когда что-то введено — вместо колод показываем найденное.
+  q.addEventListener('input', () => {
     const term = q.value.trim().toLowerCase();
-    const found = phrases.filter(
-      (p) =>
-        (!deck.value || p.deck === deck.value) &&
-        (!term || [p.en, p.ru, p.example].some((t) => t.toLowerCase().includes(term))),
-    );
-    list.innerHTML =
-      found.length === 0
-        ? `<p class="muted center">${phrases.length ? 'Ничего не найдено.' : 'Фраз пока нет.'}</p>`
-        : found
-            .slice(0, MAX_SHOWN)
-            .map(
-              (p) =>
-                `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}</small></button>`,
-            )
-            .join('') + (found.length > MAX_SHOWN ? `<p class="muted center">Показаны первые ${MAX_SHOWN}. Уточните поиск.</p>` : '');
-    list.querySelectorAll<HTMLElement>('[data-id]').forEach((b) =>
-      b.addEventListener('click', () => go('#/phrase/' + b.dataset.id)),
-    );
-  }
-  q.addEventListener('input', draw);
-  deck.addEventListener('change', draw);
-  draw();
+    decksBox.hidden = !!term;
+    found.hidden = !term;
+    if (!term) return;
+    const list = phrases
+      .filter((p) => [p.en, p.ru, p.example].some((t) => t.toLowerCase().includes(term)))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    found.innerHTML = list.length ? phraseItems(list) : '<p class="muted center">Ничего не найдено.</p>';
+    bindItems(found);
+  });
+};
+
+/** Фразы одной колоды (или всех). Открывается нажатием на колоду. */
+export const deckScreen: Screen = async (root, param) => {
+  const isAll = !param || param === ALL;
+  const phrases = (await listPhrases())
+    .filter((p) => isAll || p.deck === param)
+    .sort((a, b) => b.createdAt - a.createdAt);
+  root.innerHTML = `
+    <div class="topbar"><button class="small" id="back">← Колоды</button></div>
+    <h1>${isAll ? 'Все колоды' : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
+    <div id="list">${phrases.length ? phraseItems(phrases) : '<p class="muted center">В этой колоде пока нет фраз.</p>'}</div>`;
+  $(root, '#back').addEventListener('click', () => go('#/phrases'));
+  bindItems($(root, '#list'));
 };
 
 type Pending = Record<Lang, File | 'remove' | null>;

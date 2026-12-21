@@ -3,7 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { initSettings, type Screen } from './ui/ctx';
 import { homeScreen } from './ui/home';
 import { importScreen } from './ui/import';
-import { editScreen, phrasesScreen } from './ui/phrases';
+import { deckScreen, editScreen, phrasesScreen } from './ui/phrases';
 import { reviewScreen } from './ui/review';
 import { settingsScreen } from './ui/settings';
 
@@ -14,6 +14,7 @@ const routes: Record<string, { screen: Screen; nav?: string }> = {
   '': { screen: homeScreen, nav: 'home' },
   review: { screen: reviewScreen },
   phrases: { screen: phrasesScreen, nav: 'phrases' },
+  deck: { screen: deckScreen, nav: 'phrases' },
   phrase: { screen: editScreen, nav: 'phrases' },
   import: { screen: importScreen, nav: 'phrases' },
   settings: { screen: settingsScreen, nav: 'settings' },
