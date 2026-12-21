@@ -51,9 +51,10 @@ export interface Settings {
   newPerDay: number;
   direction: DirectionSetting;
   deck: string; // '' = все колоды
-  theme: 'auto' | 'light' | 'dark';
+  theme: 'auto' | 'light' | 'dark'; // больше не используется: приложение только в тёмной теме
   voices: Record<Lang, VoiceSetting>;
   ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
+  reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране
   newToday: { date: string; count: number };
 }
 
@@ -65,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   voices: { en: { uri: '', rate: 0.9 }, ru: { uri: '', rate: 1 } },
   ttsEngine: '',
+  reviewDays: [],
   newToday: { date: '', count: 0 },
 };
 

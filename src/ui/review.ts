@@ -1,4 +1,5 @@
 import { listCards, listPhrases, saveCards } from '../db/repo';
+import { addReviewDay } from './skyModel';
 import { buildQueue, isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
@@ -98,11 +99,12 @@ export const reviewScreen: Screen = async (root) => {
     if (updated.fsrs.due - now.getTime() < SOON_MS) queue.push(updated);
     try {
       await saveCards([updated]);
-      if (wasNew) {
-        const st = getSettings().newToday;
-        const count = (st.date === todayKey() ? st.count : 0) + 1;
-        await patchSettings({ newToday: { date: todayKey(), count } });
-      }
+      const st = getSettings().newToday;
+      const count = (st.date === todayKey() ? st.count : 0) + (wasNew ? 1 : 0);
+      await patchSettings({
+        newToday: wasNew ? { date: todayKey(), count } : st,
+        reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
+      });
     } catch {
       toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
     }
@@ -112,10 +114,10 @@ export const reviewScreen: Screen = async (root) => {
   function showDone(): void {
     root.innerHTML = `
       <div class="card center">
-        <div class="big">🎉</div>
-        <h2>Готово!</h2>
-        <p>Оценок за сессию: ${done}${total ? ` (карточек: ${total})` : ''}.</p>
-        <button class="primary" id="home">На главную</button>
+        <div class="big done-star" aria-hidden="true">✦</div>
+        <h2>Небо стало ярче</h2>
+        <p class="muted">Оценок за сессию: ${done}${total ? ` (карточек: ${total})` : ''}.</p>
+        <button class="primary" id="home">К небу</button>
       </div>`;
     $(root, '#home').addEventListener('click', () => go('#/'));
   }

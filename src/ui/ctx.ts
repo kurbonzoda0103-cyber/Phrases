@@ -20,9 +20,8 @@ export async function patchSettings(p: Partial<Settings>): Promise<Settings> {
 }
 
 export function applyTheme(): void {
-  const root = document.documentElement;
-  if (settings.theme === 'auto') delete root.dataset.theme;
-  else root.dataset.theme = settings.theme;
+  // Приложение только в тёмной теме: выбор темы убран.
+  document.documentElement.dataset.theme = 'dark';
   void syncSystemBars();
 }
 
@@ -31,9 +30,7 @@ async function syncSystemBars(): Promise<void> {
   try {
     const { Capacitor, SystemBars, SystemBarsStyle } = await import('@capacitor/core');
     if (!Capacitor.isNativePlatform()) return;
-    const dark =
-      settings.theme === 'dark' || (settings.theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+    await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
   } catch {
     /* в браузере и в старых WebView это не нужно */
   }

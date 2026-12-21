@@ -28,13 +28,6 @@ export const settingsScreen: Screen = (root) => {
       <label>Колода для повторения
         <select id="deck"><option value="">Все колоды</option></select>
       </label>
-      <label>Тема
-        <select id="theme">
-          <option value="auto">Как в телефоне</option>
-          <option value="light">Светлая</option>
-          <option value="dark">Тёмная</option>
-        </select>
-      </label>
     </div>
     <div class="card" id="engine-card" hidden>
       <h2>Синтез речи Android</h2>
@@ -67,7 +60,6 @@ export const settingsScreen: Screen = (root) => {
       <button id="folder-change">Выбрать другую папку</button>
     </div>`;
 
-  $<HTMLSelectElement>(root, '#theme').value = s.theme;
   $<HTMLSelectElement>(root, '#dir').value = s.direction;
   $(root, '#dir').addEventListener('change', (e) =>
     void patchSettings({ direction: (e.target as HTMLSelectElement).value as DirectionSetting }),
@@ -85,9 +77,6 @@ export const settingsScreen: Screen = (root) => {
     const n = Math.max(0, Math.min(200, Math.floor(Number((e.target as HTMLInputElement).value) || 0)));
     void patchSettings({ newPerDay: n });
   });
-  $(root, '#theme').addEventListener('change', (e) =>
-    void patchSettings({ theme: (e.target as HTMLSelectElement).value as Settings['theme'] }),
-  );
 
   // ---- голоса ----
   interface VoiceItem {

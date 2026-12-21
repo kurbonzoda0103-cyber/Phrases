@@ -48,7 +48,7 @@ export function showFolderSetup(root: HTMLElement, reason: 'first' | 'lost'): Pr
     const prev = getFolder();
     root.innerHTML = `
       <section class="hero welcome rise">
-        <div class="sun" aria-hidden="true">📁</div>
+        <div class="sun" aria-hidden="true">✦</div>
         <h1 class="title">${reason === 'first' ? 'Где хранить<br>ваши фразы?' : 'Нужен доступ<br>к папке'}</h1>
         <p class="lead">${
           reason === 'first'

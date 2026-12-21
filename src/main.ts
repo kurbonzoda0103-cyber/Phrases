@@ -1,3 +1,11 @@
+import '@fontsource/manrope/cyrillic-400.css';
+import '@fontsource/manrope/cyrillic-600.css';
+import '@fontsource/manrope/latin-400.css';
+import '@fontsource/manrope/latin-600.css';
+import '@fontsource/spectral/cyrillic-300-italic.css';
+import '@fontsource/spectral/cyrillic-400-italic.css';
+import '@fontsource/spectral/latin-300-italic.css';
+import '@fontsource/spectral/latin-400-italic.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { configureFolderStore, localStorageMeta, startupSync } from './storage/folderStore';
@@ -27,9 +35,9 @@ const app = document.getElementById('app')!;
 app.innerHTML = `
   <main id="view"></main>
   <nav id="nav">
-    <a href="#/" data-nav="home">🏠<span>Главная</span></a>
-    <a href="#/phrases" data-nav="phrases">📚<span>Фразы</span></a>
-    <a href="#/settings" data-nav="settings">⚙️<span>Настройки</span></a>
+    <a href="#/" data-nav="home"><i class="ni ni-sky"></i><span>Небо</span></a>
+    <a href="#/phrases" data-nav="phrases"><i class="ni ni-list"></i><span>Фразы</span></a>
+    <a href="#/settings" data-nav="settings"><i class="ni ni-gear"></i><span>Настройки</span></a>
   </nav>`;
 const view = document.getElementById('view')!;
 const nav = document.getElementById('nav')!;
@@ -45,6 +53,7 @@ async function render(): Promise<void> {
   cleanup = undefined;
   view.innerHTML = '';
   nav.hidden = route.screen === reviewScreen;
+  document.body.classList.toggle('on-home', route.screen === homeScreen);
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.nav === route.nav));
   window.scrollTo(0, 0);
   try {
