@@ -4,13 +4,13 @@ import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 
 /**
- * Режим выбора: кнопка «Выбрать» включает галочки у элементов списка, внизу появляется панель «Удалить выбранные».
- * Нажатие на элемент в этом режиме ставит или снимает галочку, а не открывает его.
+ * Режим выбора включается долгим нажатием на элемент списка: появляются галочки, нажатый элемент уже отмечен,
+ * внизу панель «Отмена / Все / Удалить». В этом режиме короткое нажатие ставит или снимает галочку, а не открывает элемент.
+ * Если снять последнюю галочку, режим выключается.
  */
 let activeDispose: (() => void) | null = null;
 
 function selectMode(root: HTMLElement, o: {
-  toggle: HTMLButtonElement;
   items: () => HTMLElement[]; // элементы, которые можно выбрать
   key: (el: HTMLElement) => string;
   onDelete: (keys: string[]) => Promise<void>;
@@ -23,7 +23,7 @@ function selectMode(root: HTMLElement, o: {
   const bar = document.createElement('div');
   bar.className = 'selbar';
   bar.hidden = true;
-  bar.innerHTML = '<button class="small" data-all>Все</button><button class="danger" data-del disabled>Удалить</button>';
+  bar.innerHTML = '<button class="small" data-cancel>Отмена</button><button class="small" data-all>Все</button><button class="danger" data-del disabled>Удалить</button>';
   root.appendChild(bar);
 
   function paint(): void {
@@ -39,7 +39,6 @@ function selectMode(root: HTMLElement, o: {
     del.textContent = n ? `Удалить выбранные (${n})` : 'Удалить';
     $(bar, '[data-all]').textContent = n && n === o.items().length ? 'Снять' : 'Все';
     bar.hidden = !on;
-    o.toggle.textContent = on ? 'Готово' : 'Выбрать';
     document.body.classList.toggle('selecting', on);
     o.onChange?.(on);
   }
@@ -48,7 +47,6 @@ function selectMode(root: HTMLElement, o: {
     if (!on) picked.clear();
     paint();
   }
-  o.toggle.addEventListener('click', () => set(!on));
   // Перехватываем нажатия на элементы раньше обычных обработчиков (открытия колоды или фразы).
   const onClick = (e: Event): void => {
       if (!on) return;
@@ -59,8 +57,50 @@ function selectMode(root: HTMLElement, o: {
       const k = o.key(el);
       if (picked.has(k)) picked.delete(k);
       else picked.add(k);
-      paint();
+      if (picked.size === 0) set(false);
+      else paint();
   };
+  // Долгое нажатие (~0,5 с без сдвига пальца) включает режим и сразу отмечает нажатый элемент.
+  let timer = 0;
+  let startX = 0, startY = 0;
+  let justLongPressed = false;
+  const cancelPress = (): void => window.clearTimeout(timer);
+  const onDown = (e: PointerEvent): void => {
+    if (on || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('.item');
+    if (!el || !o.items().includes(el)) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    cancelPress();
+    timer = window.setTimeout(() => {
+      justLongPressed = true;
+      picked.add(o.key(el));
+      on = true;
+      navigator.vibrate?.(15);
+      paint();
+    }, 500);
+  };
+  const onMove = (e: PointerEvent): void => {
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancelPress();
+  };
+  const onSwallow = (e: Event): void => {
+    // После долгого нажатия палец поднимается — это не должно открыть элемент.
+    if (justLongPressed) {
+      justLongPressed = false;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  };
+  const noMenu = (e: Event): void => {
+    if ((e.target as HTMLElement).closest('.item')) e.preventDefault(); // без системного меню при долгом нажатии
+  };
+  root.addEventListener('pointerdown', onDown);
+  root.addEventListener('pointermove', onMove);
+  root.addEventListener('pointerup', cancelPress);
+  root.addEventListener('pointercancel', cancelPress);
+  root.addEventListener('contextmenu', noMenu);
+  root.addEventListener('click', onSwallow, true);
+  $(bar, '[data-cancel]').addEventListener('click', () => set(false));
   root.addEventListener('click', onClick, true);
   $(bar, '[data-all]').addEventListener('click', () => {
     const all = o.items().map(o.key);
@@ -73,7 +113,14 @@ function selectMode(root: HTMLElement, o: {
     await o.onDelete([...picked]);
   });
   const dispose = (): void => {
+    cancelPress();
     root.removeEventListener('click', onClick, true);
+    root.removeEventListener('click', onSwallow, true);
+    root.removeEventListener('pointerdown', onDown);
+    root.removeEventListener('pointermove', onMove);
+    root.removeEventListener('pointerup', cancelPress);
+    root.removeEventListener('pointercancel', cancelPress);
+    root.removeEventListener('contextmenu', noMenu);
     bar.remove();
     document.body.classList.remove('selecting');
     if (activeDispose === dispose) activeDispose = null;
@@ -110,7 +157,7 @@ export const phrasesScreen: Screen = async (root) => {
   for (const p of phrases) counts.set(p.deck, (counts.get(p.deck) ?? 0) + 1);
   const decks = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru'));
   root.innerHTML = `
-    <div class="topbar"><h1>Фразы</h1>${decks.length ? '<button class="small" id="sel">Выбрать</button>' : ''}</div>
+    <h1>Фразы</h1>
     <div class="row">
       <button class="primary" data-go="#/phrase/new">＋ Фраза</button>
       <button data-go="#/import">＋ Списком</button>
@@ -133,10 +180,8 @@ export const phrasesScreen: Screen = async (root) => {
   const q = $<HTMLInputElement>(root, '#q');
   const decksBox = $(root, '#decks');
   let leaveSelect = (): void => {};
-  const selBtn = root.querySelector<HTMLButtonElement>('#sel');
-  if (selBtn) {
+  if (decks.length) {
     leaveSelect = selectMode(root, {
-      toggle: selBtn,
       items: () => [...root.querySelectorAll<HTMLElement>('.deck[data-deck]:not([data-deck="' + ALL + '"])')],
       key: (el) => decodeURIComponent(el.dataset.deck!),
       askText: (n) =>
@@ -175,15 +220,13 @@ export const deckScreen: Screen = async (root, param) => {
     .filter((p) => isAll || p.deck === param)
     .sort((a, b) => b.createdAt - a.createdAt);
   root.innerHTML = `
-    <div class="topbar"><button class="small" id="back">← Колоды</button>${phrases.length ? '<button class="small" id="sel">Выбрать</button>' : ''}</div>
+    <div class="topbar"><button class="small" id="back">← Колоды</button></div>
     <h1>${isAll ? 'Все колоды' : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
     <div id="list">${phrases.length ? phraseItems(phrases) : '<p class="muted center">В этой колоде пока нет фраз.</p>'}</div>`;
   $(root, '#back').addEventListener('click', () => go('#/phrases'));
   bindItems($(root, '#list'));
-  const selBtn = root.querySelector<HTMLButtonElement>('#sel');
-  if (!selBtn) return;
+  if (!phrases.length) return;
   const leave = selectMode(root, {
-    toggle: selBtn,
     items: () => [...root.querySelectorAll<HTMLElement>('#list .item[data-id]')],
     key: (el) => el.dataset.id!,
     askText: (n) => `Удалить фраз: ${n} — вместе с прогрессом и звуком? Это нельзя отменить.`,

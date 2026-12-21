@@ -10,7 +10,12 @@ export const importScreen: Screen = async (root) => {
   root.innerHTML = `
     <div class="topbar"><button class="small" id="back">← Назад</button></div>
     <h1>Вставка списком</h1>
-    <p class="muted">Одна фраза на строку: <code>english | русский</code>. Можно добавить третью часть — пример: <code>english | русский | пример</code>.</p>
+    <div class="card howto">
+      <p><b>Как писать</b></p>
+      <p>Одна фраза — одна строка. Между английской фразой и русским переводом поставьте вертикальную черту <code>|</code>. Сначала английский, потом русский:</p>
+      <p class="sample"><code>I am hungry | Я голоден</code></p>
+      <p class="muted">Хотите добавить пример предложения — поставьте ещё одну черту и напишите его третьим: <code>I am hungry | Я голоден | I am hungry, let's eat</code>. Строки без черты приложение не сохранит и покажет, где ошибка.</p>
+    </div>
     <textarea id="text" rows="8" placeholder="${esc(EXAMPLE)}" spellcheck="false"></textarea>
     <label>Колода <input id="deck" value="${esc(getSettings().deck || DEFAULT_DECK)}" autocomplete="off"></label>
     <button class="primary" id="check">Проверить</button>

@@ -215,3 +215,10 @@ body.on-home main { max-width: none; padding: 0; height: 100dvh; }
 .selbar [data-del] { flex: 1; }
 .selbar [data-del]:not(:disabled) { background: rgba(255, 143, 138, 0.16); }
 body.selecting main { padding-bottom: calc(180px + var(--safe-bottom)); }
+
+.item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.selbar [data-cancel] { flex: none; border: 1px solid var(--border); }
+
+.howto p { margin: 6px 0; }
+.howto .sample { margin: 10px 0; }
+.howto .sample code { font-size: 17px; padding: 8px 12px; display: inline-block; }
