@@ -118,3 +118,37 @@ describe('очередь на день', () => {
     expect(todayKey(new Date('2026-03-05T23:59:00'))).toBe('2026-03-05');
   });
 });
+
+describe('лимит повторений в день', () => {
+  const mk = (id: string, due: number, state: number): CardRec => ({
+    id,
+    phraseId: id,
+    dir: 'en-ru',
+    fsrs: { ...newFsrsData(T0), state, due },
+  });
+  const created = (ids: string[]) => new Map(ids.map((i) => [i, 1]));
+  const base = { directions: ['en-ru' as const], newLimit: 5, now: T0 };
+
+  it('показывает не больше лимита, самые просроченные первыми', () => {
+    const cards = [mk('c', T0.getTime() - 1 * DAY, 2), mk('a', T0.getTime() - 5 * DAY, 2), mk('b', T0.getTime() - 3 * DAY, 2)];
+    const q = buildQueue(cards, created(['a', 'b', 'c']), { ...base, reviewLimit: 2 });
+    expect(q.due.map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('накопилось столько же, сколько лимит, или больше — новых нет', () => {
+    const dues = Array.from({ length: 10 }, (_, i) => mk('d' + i, T0.getTime() - DAY, 2));
+    const fresh = [mk('n1', 0, 0), mk('n2', 0, 0)];
+    const ids = [...dues, ...fresh].map((c) => c.id);
+    const at = buildQueue([...dues, ...fresh], created(ids), { ...base, reviewsPerDay: 10, reviewLimit: 10 });
+    expect(at.fresh).toHaveLength(0);
+    const below = buildQueue([...dues.slice(0, 9), ...fresh], created(ids), { ...base, reviewsPerDay: 10, reviewLimit: 10 });
+    expect(below.fresh).toHaveLength(2);
+  });
+
+  it('без лимитов работает как раньше', () => {
+    const cards = [mk('a', T0.getTime() - DAY, 2), mk('n', 0, 0)];
+    const q = buildQueue(cards, created(['a', 'n']), base);
+    expect(q.due).toHaveLength(1);
+    expect(q.fresh).toHaveLength(1);
+  });
+});

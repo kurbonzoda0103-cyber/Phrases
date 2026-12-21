@@ -49,6 +49,7 @@ export interface VoiceSetting {
 export interface Settings {
   autoSpeak: boolean;
   newPerDay: number;
+  reviewsPerDay: number | null; // максимум повторений в день; null = автоматически, в 10 раз больше новых
   direction: DirectionSetting;
   deck: string; // '' = все колоды
   theme: 'auto' | 'light' | 'dark'; // больше не используется: приложение только в тёмной теме
@@ -56,11 +57,13 @@ export interface Settings {
   ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
   reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране
   newToday: { date: string; count: number };
+  reviewsToday: { date: string; count: number }; // сколько повторений уже сделано сегодня
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   autoSpeak: true,
   newPerDay: 8,
+  reviewsPerDay: null,
   direction: 'both',
   deck: '',
   theme: 'auto',
@@ -68,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ttsEngine: '',
   reviewDays: [],
   newToday: { date: '', count: 0 },
+  reviewsToday: { date: '', count: 0 },
 };
 
 export const DEFAULT_DECK = 'Основная';

@@ -96,6 +96,8 @@ export function todayKey(now = new Date()): string {
 export interface QueueOptions {
   directions: Array<'en-ru' | 'ru-en'>;
   newLimit: number; // сколько новых ещё можно сегодня
+  reviewLimit?: number; // сколько повторений ещё можно показать сегодня (по умолчанию без ограничения)
+  reviewsPerDay?: number; // дневной максимум повторений: если накопилось столько же или больше — новые не добавляем
   phraseIds?: Set<string> | null; // фильтр по колоде
   now?: Date;
   random?: () => number;
@@ -112,11 +114,16 @@ export function buildQueue(cards: CardRec[], phraseCreated: Map<string, number>,
   const rnd = o.random ?? Math.random;
   const ok = (c: CardRec) =>
     o.directions.includes(c.dir) && (!o.phraseIds || o.phraseIds.has(c.phraseId));
-  const due = cards.filter((c) => ok(c) && isDue(c, now)).sort((a, b) => a.fsrs.due - b.fsrs.due);
-  const fresh = cards
-    .filter((c) => ok(c) && isNew(c))
-    .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0))
-    .slice(0, Math.max(0, o.newLimit));
+  const dueAll = cards.filter((c) => ok(c) && isDue(c, now)).sort((a, b) => a.fsrs.due - b.fsrs.due); // самые просроченные первыми
+  const due = o.reviewLimit === undefined ? dueAll : dueAll.slice(0, Math.max(0, o.reviewLimit));
+  // Накопилось повторений на весь дневной максимум или больше — сначала разбираем их, новые не добавляем.
+  const blocked = o.reviewsPerDay !== undefined && dueAll.length >= o.reviewsPerDay;
+  const fresh = blocked
+    ? []
+    : cards
+        .filter((c) => ok(c) && isNew(c))
+        .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0))
+        .slice(0, Math.max(0, o.newLimit));
   for (let i = fresh.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [fresh[i], fresh[j]] = [fresh[j], fresh[i]];

@@ -1,10 +1,10 @@
 import { listCards, listPhrases, saveCards } from '../db/repo';
 import { addReviewDay } from './skyModel';
-import { buildQueue, isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
+import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
-import { directionsOf, newLeftToday } from './home';
+import { todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
@@ -12,10 +12,7 @@ const SOON_MS = 20 * 60000; // карточки, которые вернутся
 export const reviewScreen: Screen = async (root) => {
   const [phrases, cards] = await Promise.all([listPhrases(), listCards()]);
   const byId = new Map<string, Phrase>(phrases.map((p) => [p.id, p]));
-  const s0 = getSettings();
-  const ids = s0.deck ? new Set(phrases.filter((p) => p.deck === s0.deck).map((p) => p.id)) : null;
-  const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
-  const q = buildQueue(cards, created, { directions: directionsOf(s0.direction), newLimit: newLeftToday(), phraseIds: ids });
+  const q = todayQueue(phrases, cards);
   const queue: CardRec[] = [...q.due, ...q.fresh];
   const total = queue.length;
   let done = 0;
@@ -99,10 +96,13 @@ export const reviewScreen: Screen = async (root) => {
     if (updated.fsrs.due - now.getTime() < SOON_MS) queue.push(updated);
     try {
       await saveCards([updated]);
-      const st = getSettings().newToday;
+      const cur = getSettings();
+      const st = cur.newToday;
       const count = (st.date === todayKey() ? st.count : 0) + (wasNew ? 1 : 0);
+      const rv = cur.reviewsToday;
       await patchSettings({
         newToday: wasNew ? { date: todayKey(), count } : st,
+        reviewsToday: wasNew ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
         reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
       });
     } catch {

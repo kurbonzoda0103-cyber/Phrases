@@ -18,6 +18,8 @@ export const settingsScreen: Screen = (root) => {
     <div class="card">
       <label class="check"><input type="checkbox" id="auto" ${s.autoSpeak ? 'checked' : ''}> Озвучивать автоматически</label>
       <label>Новых фраз в день <input type="number" id="newPerDay" min="0" max="200" inputmode="numeric" value="${s.newPerDay}"></label>
+      <label>Повторений в день <input type="number" id="reviewsPerDay" min="0" max="2000" inputmode="numeric" value="${s.reviewsPerDay ?? s.newPerDay * 10}"></label>
+      <p class="muted" id="rpd-help">Если накопится столько повторений, новые фразы не добавляются, пока вы их не разберёте.</p>
       <label>Направление повторения
         <select id="dir">
           <option value="both">Оба: EN→RU и RU→EN</option>
@@ -75,7 +77,20 @@ export const settingsScreen: Screen = (root) => {
   $(root, '#auto').addEventListener('change', (e) => void patchSettings({ autoSpeak: (e.target as HTMLInputElement).checked }));
   $(root, '#newPerDay').addEventListener('change', (e) => {
     const n = Math.max(0, Math.min(200, Math.floor(Number((e.target as HTMLInputElement).value) || 0)));
+    // Пока лимит повторений не менялся вручную, он остаётся в 10 раз больше новых.
     void patchSettings({ newPerDay: n });
+    if (getSettings().reviewsPerDay === null) $<HTMLInputElement>(root, '#reviewsPerDay').value = String(n * 10);
+  });
+  $(root, '#reviewsPerDay').addEventListener('change', (e) => {
+    const raw = (e.target as HTMLInputElement).value.trim();
+    if (raw === '') {
+      void patchSettings({ reviewsPerDay: null });
+      (e.target as HTMLInputElement).value = String(getSettings().newPerDay * 10);
+      return;
+    }
+    const n = Math.max(0, Math.min(2000, Math.floor(Number(raw) || 0)));
+    void patchSettings({ reviewsPerDay: n });
+    (e.target as HTMLInputElement).value = String(n);
   });
 
   // ---- голоса ----

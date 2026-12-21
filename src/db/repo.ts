@@ -60,6 +60,24 @@ export async function deletePhrase(id: string): Promise<void> {
   markDirty();
 }
 
+/** Удалить сразу несколько фраз (вместе с прогрессом и звуком). Возвращает, сколько удалено. */
+export async function deletePhrases(ids: string[]): Promise<number> {
+  for (const id of ids) {
+    await remove('phrases', id);
+    await removeByIndex('cards', 'phraseId', id);
+    await removeByIndex('audio', 'phraseId', id);
+  }
+  if (ids.length) markDirty();
+  return ids.length;
+}
+
+/** Удалить колоды целиком: все их фразы, прогресс и звук. Возвращает, сколько фраз удалено. */
+export async function deleteDecks(decks: string[]): Promise<number> {
+  const set = new Set(decks);
+  const ids = (await getAll<Phrase>('phrases')).filter((p) => set.has(p.deck)).map((p) => p.id);
+  return deletePhrases(ids);
+}
+
 export const listPhrases = () => getAll<Phrase>('phrases');
 export const listCards = () => getAll<CardRec>('cards');
 export const saveCards = async (cards: CardRec[]) => {

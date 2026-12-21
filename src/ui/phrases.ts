@@ -1,7 +1,86 @@
-import { deleteAudio, deletePhrase, getAudio, addPhrases, listPhrases, saveAudio, updatePhrase } from '../db/repo';
+import { deleteAudio, deleteDecks, deletePhrase, deletePhrases, getAudio, addPhrases, listPhrases, saveAudio, updatePhrase } from '../db/repo';
 import { playSide, stopAll } from '../speech/player';
 import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
-import { $, esc, getSettings, go, toast, type Screen } from './ctx';
+import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
+
+/**
+ * Режим выбора: кнопка «Выбрать» включает галочки у элементов списка, внизу появляется панель «Удалить выбранные».
+ * Нажатие на элемент в этом режиме ставит или снимает галочку, а не открывает его.
+ */
+let activeDispose: (() => void) | null = null;
+
+function selectMode(root: HTMLElement, o: {
+  toggle: HTMLButtonElement;
+  items: () => HTMLElement[]; // элементы, которые можно выбрать
+  key: (el: HTMLElement) => string;
+  onDelete: (keys: string[]) => Promise<void>;
+  askText: (n: number) => string;
+  onChange?: (on: boolean) => void;
+}): () => void {
+  activeDispose?.(); // прежний режим выбора (если экран перерисовали) больше не нужен
+  const picked = new Set<string>();
+  let on = false;
+  const bar = document.createElement('div');
+  bar.className = 'selbar';
+  bar.hidden = true;
+  bar.innerHTML = '<button class="small" data-all>Все</button><button class="danger" data-del disabled>Удалить</button>';
+  root.appendChild(bar);
+
+  function paint(): void {
+    for (const el of o.items()) {
+      const sel = picked.has(o.key(el));
+      el.classList.toggle('selectable', on);
+      el.classList.toggle('picked', on && sel);
+      el.setAttribute('aria-pressed', on ? String(sel) : 'false');
+    }
+    const n = picked.size;
+    const del = $<HTMLButtonElement>(bar, '[data-del]');
+    del.disabled = n === 0;
+    del.textContent = n ? `Удалить выбранные (${n})` : 'Удалить';
+    $(bar, '[data-all]').textContent = n && n === o.items().length ? 'Снять' : 'Все';
+    bar.hidden = !on;
+    o.toggle.textContent = on ? 'Готово' : 'Выбрать';
+    document.body.classList.toggle('selecting', on);
+    o.onChange?.(on);
+  }
+  function set(v: boolean): void {
+    on = v;
+    if (!on) picked.clear();
+    paint();
+  }
+  o.toggle.addEventListener('click', () => set(!on));
+  // Перехватываем нажатия на элементы раньше обычных обработчиков (открытия колоды или фразы).
+  const onClick = (e: Event): void => {
+      if (!on) return;
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.selectable');
+      if (!el || !o.items().includes(el)) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      const k = o.key(el);
+      if (picked.has(k)) picked.delete(k);
+      else picked.add(k);
+      paint();
+  };
+  root.addEventListener('click', onClick, true);
+  $(bar, '[data-all]').addEventListener('click', () => {
+    const all = o.items().map(o.key);
+    if (picked.size === all.length) picked.clear();
+    else all.forEach((k) => picked.add(k));
+    paint();
+  });
+  $(bar, '[data-del]').addEventListener('click', async () => {
+    if (!picked.size || !confirm(o.askText(picked.size))) return;
+    await o.onDelete([...picked]);
+  });
+  const dispose = (): void => {
+    root.removeEventListener('click', onClick, true);
+    bar.remove();
+    document.body.classList.remove('selecting');
+    if (activeDispose === dispose) activeDispose = null;
+  };
+  activeDispose = dispose;
+  return dispose;
+}
 
 const MAX_SHOWN = 300;
 const ALL = '_all';
@@ -31,7 +110,7 @@ export const phrasesScreen: Screen = async (root) => {
   for (const p of phrases) counts.set(p.deck, (counts.get(p.deck) ?? 0) + 1);
   const decks = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru'));
   root.innerHTML = `
-    <h1>Фразы</h1>
+    <div class="topbar"><h1>Фразы</h1>${decks.length ? '<button class="small" id="sel">Выбрать</button>' : ''}</div>
     <div class="row">
       <button class="primary" data-go="#/phrase/new">＋ Фраза</button>
       <button data-go="#/import">＋ Списком</button>
@@ -53,6 +132,26 @@ export const phrasesScreen: Screen = async (root) => {
   );
   const q = $<HTMLInputElement>(root, '#q');
   const decksBox = $(root, '#decks');
+  let leaveSelect = (): void => {};
+  const selBtn = root.querySelector<HTMLButtonElement>('#sel');
+  if (selBtn) {
+    leaveSelect = selectMode(root, {
+      toggle: selBtn,
+      items: () => [...root.querySelectorAll<HTMLElement>('.deck[data-deck]:not([data-deck="' + ALL + '"])')],
+      key: (el) => decodeURIComponent(el.dataset.deck!),
+      askText: (n) =>
+        `Удалить колод: ${n} — вместе со всеми их фразами, прогрессом и звуком? Это нельзя отменить.`,
+      onDelete: async (names) => {
+        const n = await deleteDecks(names);
+        if (names.includes(getSettings().deck)) await patchSettings({ deck: '' });
+        toast(`Удалено фраз: ${n}`);
+        await phrasesScreen(root);
+      },
+      onChange: (on) => {
+        q.hidden = on;
+      },
+    });
+  }
   const found = $(root, '#found');
   // Пока поиск пустой — видны только колоды. Когда что-то введено — вместо колод показываем найденное.
   q.addEventListener('input', () => {
@@ -66,6 +165,7 @@ export const phrasesScreen: Screen = async (root) => {
     found.innerHTML = list.length ? phraseItems(list) : '<p class="muted center">Ничего не найдено.</p>';
     bindItems(found);
   });
+  return () => leaveSelect();
 };
 
 /** Фразы одной колоды (или всех). Открывается нажатием на колоду. */
@@ -75,11 +175,27 @@ export const deckScreen: Screen = async (root, param) => {
     .filter((p) => isAll || p.deck === param)
     .sort((a, b) => b.createdAt - a.createdAt);
   root.innerHTML = `
-    <div class="topbar"><button class="small" id="back">← Колоды</button></div>
+    <div class="topbar"><button class="small" id="back">← Колоды</button>${phrases.length ? '<button class="small" id="sel">Выбрать</button>' : ''}</div>
     <h1>${isAll ? 'Все колоды' : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
     <div id="list">${phrases.length ? phraseItems(phrases) : '<p class="muted center">В этой колоде пока нет фраз.</p>'}</div>`;
   $(root, '#back').addEventListener('click', () => go('#/phrases'));
   bindItems($(root, '#list'));
+  const selBtn = root.querySelector<HTMLButtonElement>('#sel');
+  if (!selBtn) return;
+  const leave = selectMode(root, {
+    toggle: selBtn,
+    items: () => [...root.querySelectorAll<HTMLElement>('#list .item[data-id]')],
+    key: (el) => el.dataset.id!,
+    askText: (n) => `Удалить фраз: ${n} — вместе с прогрессом и звуком? Это нельзя отменить.`,
+    onDelete: async (ids) => {
+      const n = await deletePhrases(ids);
+      toast(`Удалено фраз: ${n}`);
+      // перерисовать колоду: если фраз не осталось, вернуться к списку колод
+      if (n >= phrases.length) go('#/phrases');
+      else await deckScreen(root, param);
+    },
+  });
+  return () => leave();
 };
 
 type Pending = Record<Lang, File | 'remove' | null>;

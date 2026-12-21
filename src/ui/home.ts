@@ -1,13 +1,38 @@
 import { listCards, listPhrases } from '../db/repo';
-import { buildQueue, formatInterval, todayKey } from '../srs/scheduler';
+import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/scheduler';
 import { playSide, unlockAudio } from '../speech/player';
-import type { DirectionSetting, Phrase } from '../types';
+import type { CardRec, DirectionSetting, Phrase } from '../types';
 import { $, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
 import { buildSky, lastDays, nextDueIn } from './skyModel';
 
 export function directionsOf(d: DirectionSetting): Array<'en-ru' | 'ru-en'> {
   return d === 'both' ? ['en-ru', 'ru-en'] : [d];
+}
+
+/** Дневной максимум повторений: свой или, по умолчанию, в 10 раз больше «новых в день». */
+export function reviewsPerDay(): number {
+  const s = getSettings();
+  return s.reviewsPerDay ?? s.newPerDay * 10;
+}
+
+export function reviewsLeftToday(): number {
+  const s = getSettings();
+  const used = s.reviewsToday.date === todayKey() ? s.reviewsToday.count : 0;
+  return Math.max(0, reviewsPerDay() - used);
+}
+
+/** Очередь на сегодня с учётом обоих лимитов (одна и та же для главного экрана и повторения). */
+export function todayQueue(phrases: Phrase[], cards: CardRec[]): Queue {
+  const s = getSettings();
+  const ids = s.deck ? new Set(phrases.filter((p) => p.deck === s.deck).map((p) => p.id)) : null;
+  return buildQueue(cards, new Map(phrases.map((p) => [p.id, p.createdAt])), {
+    directions: directionsOf(s.direction),
+    newLimit: newLeftToday(),
+    reviewLimit: reviewsLeftToday(),
+    reviewsPerDay: reviewsPerDay(),
+    phraseIds: ids && ids.size ? ids : null,
+  });
 }
 
 export function newLeftToday(): number {
@@ -40,13 +65,7 @@ export const homeScreen: Screen = async (root) => {
   const s = getSettings();
   const empty = phrases.length === 0;
 
-  const deckIds = s.deck ? new Set(phrases.filter((p) => p.deck === s.deck).map((p) => p.id)) : null;
-  const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
-  const q = buildQueue(cards, created, {
-    directions: directionsOf(s.direction),
-    newLimit: newLeftToday(),
-    phraseIds: deckIds && deckIds.size ? deckIds : null,
-  });
+  const q = todayQueue(phrases, cards);
   const ready = q.due.length + q.fresh.length > 0;
   const wait = nextDueIn(cards);
 
@@ -56,7 +75,9 @@ export const homeScreen: Screen = async (root) => {
       ? takeHint()
         ? 'Коснитесь звезды — она произнесёт свою фразу.'
         : ''
-      : wait !== null
+      : reviewsLeftToday() === 0
+        ? 'На сегодня достаточно: дневной лимит повторений выполнен.'
+        : wait !== null
         ? `Небо спокойно. Следующая звезда загорится через ${formatInterval(wait)}.`
         : 'Небо спокойно.';
 
