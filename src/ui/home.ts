@@ -2,6 +2,7 @@ import { listCards, listPhrases } from '../db/repo';
 import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/scheduler';
 import { playSide, unlockAudio } from '../speech/player';
 import type { CardRec, DirectionSetting, Phrase } from '../types';
+import { t } from '../i18n';
 import { $, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
 import { buildSky, lastDays, nextDueIn } from './skyModel';
@@ -78,7 +79,7 @@ export const homeScreen: Screen = async (root) => {
       : reviewsLeftToday() === 0
         ? 'На сегодня достаточно: дневной лимит повторений выполнен.'
         : wait !== null
-        ? `Небо спокойно. Следующая звезда загорится через ${formatInterval(wait)}.`
+        ? t('Небо спокойно. Следующая звезда загорится через {t}.', { t: formatInterval(wait) })
         : 'Небо спокойно.';
 
   const dots = lastDays(s.reviewDays)

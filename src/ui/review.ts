@@ -1,4 +1,5 @@
 import { listCards, listPhrases, saveCards } from '../db/repo';
+import { t } from '../i18n';
 import { addReviewDay } from './skyModel';
 import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
 import { playSide, stopAll } from '../speech/player';
@@ -42,7 +43,7 @@ export const reviewScreen: Screen = async (root) => {
     const { front, frontLang } = sides(c);
     root.innerHTML = `
       <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
-        <span class="muted">Осталось: ${queue.length}</span></div>
+        <span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
       <div class="card flash">
         <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
         <div class="text">${esc(front)}</div>
@@ -61,7 +62,7 @@ export const reviewScreen: Screen = async (root) => {
     const iv = previewIntervals(c.fsrs);
     root.innerHTML = `
       <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
-        <span class="muted">Осталось: ${queue.length}</span></div>
+        <span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
       <div class="card flash">
         <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
         <div class="text dim">${esc(front)}</div>
@@ -116,7 +117,7 @@ export const reviewScreen: Screen = async (root) => {
       <div class="card center">
         <div class="big done-star" aria-hidden="true">✦</div>
         <h2>Небо стало ярче</h2>
-        <p class="muted">Оценок за сессию: ${done}${total ? ` (карточек: ${total})` : ''}.</p>
+        <p class="muted">${total ? t('Оценок за сессию: {n} (карточек: {m})', { n: done, m: total }) : t('Оценок за сессию: {n}', { n: done })}</p>
         <button class="primary" id="home">К небу</button>
       </div>`;
     $(root, '#home').addEventListener('click', () => go('#/'));

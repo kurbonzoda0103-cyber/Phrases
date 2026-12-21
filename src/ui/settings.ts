@@ -5,6 +5,7 @@ import { speakText } from '../speech/tts';
 import { speechSupported, voiceMatchesLang, watchVoices } from '../speech/voices';
 import { stopAll } from '../speech/player';
 import { listPhrases } from '../db/repo';
+import { getLang, t } from '../i18n';
 import type { DirectionSetting, Lang, Settings } from '../types';
 import { $, esc, getSettings, patchSettings, toast, type Screen } from './ctx';
 
@@ -17,6 +18,9 @@ export const settingsScreen: Screen = (root) => {
     <h1>Настройки</h1>
     <div class="card">
       <label class="check"><input type="checkbox" id="auto" ${s.autoSpeak ? 'checked' : ''}> Озвучивать автоматически</label>
+      <label>Язык интерфейса
+        <select id="lang" data-user><option value="ru">Русский</option><option value="en">English</option></select>
+      </label>
       <label>Новых фраз в день <input type="number" id="newPerDay" min="0" max="200" inputmode="numeric" value="${s.newPerDay}"></label>
       <label>Повторений в день <input type="number" id="reviewsPerDay" min="0" max="2000" inputmode="numeric" value="${s.reviewsPerDay ?? s.newPerDay * 10}"></label>
       <p class="muted" id="rpd-help">Если накопится столько повторений, новые фразы не добавляются, пока вы их не разберёте.</p>
@@ -44,7 +48,7 @@ export const settingsScreen: Screen = (root) => {
     ${(['en', 'ru'] as Lang[])
       .map(
         (l) => `<div class="card" data-lang="${l}">
-      <h2>Голос: ${NAME[l]}</h2>
+      <h2>${t('Голос: {l}', { l: t(NAME[l]) })}</h2>
       <select data-voice></select>
       <label>Скорость: <span data-rate-text></span>
         <input type="range" data-rate min="0.5" max="1.5" step="0.1" value="${s.voices[l].rate}"></label>
@@ -60,9 +64,14 @@ export const settingsScreen: Screen = (root) => {
       <p class="status" id="folder-status"></p>
       <button id="folder-save">Сохранить сейчас</button>
       <button id="folder-change">Выбрать другую папку</button>
-    </div>`;
+    </div>
+    <p class="muted center version">${t('Версия {v}', { v: __APP_VERSION__ })}</p>`;
 
   $<HTMLSelectElement>(root, '#dir').value = s.direction;
+  $<HTMLSelectElement>(root, '#lang').value = s.lang;
+  $(root, '#lang').addEventListener('change', (e) => {
+    void patchSettings({ lang: (e.target as HTMLSelectElement).value as 'ru' | 'en' }).then(() => window.dispatchEvent(new Event('langchange')));
+  });
   $(root, '#dir').addEventListener('change', (e) =>
     void patchSettings({ direction: (e.target as HTMLSelectElement).value as DirectionSetting }),
   );
@@ -123,7 +132,7 @@ export const settingsScreen: Screen = (root) => {
               : 'Голоса для этого языка нет. Android: Настройки → Язык и ввод → Синтез речи → Google → Установить голосовые данные. iPhone: Настройки → Универсальный доступ → Устный контент → Голоса.'
             : native && !items.length
               ? 'Загружаю список голосов…'
-              : `Голосов: ${list.length}`;
+              : t('Голосов: {n}', { n: list.length });
     }
   }
 
@@ -134,21 +143,21 @@ export const settingsScreen: Screen = (root) => {
       const [engines, voices] = await Promise.all([nativeEngines(engine), nativeVoices(engine)]);
       const sel = $<HTMLSelectElement>(root, '#engine');
       sel.innerHTML = engines
-        .map((e) => `<option value="${esc(e.name)}">${esc(e.label)}${e.isDefault ? ' (по умолчанию)' : ''}</option>`)
+        .map((e) => `<option value="${esc(e.name)}">${esc(e.isDefault ? t('{name} (по умолчанию)', { name: e.label }) : e.label)}</option>`)
         .join('');
       sel.value = engine && engines.some((e) => e.name === engine) ? engine : engines.find((e) => e.isDefault)?.name ?? '';
       $(root, '#engine-help').textContent = engines.length
-        ? `Найдено движков: ${engines.length}. Голосов: ${voices.length}.`
+        ? t('Найдено движков: {a}. Голосов: {b}.', { a: engines.length, b: voices.length })
         : 'Движков синтеза речи на телефоне нет. Установите «Службы распознавания речи от Google» из Google Play.';
       items = voices.map((v) => ({
         id: v.name,
-        label: `${v.name} (${v.lang})${v.network ? ' — нужен интернет' : ''}`,
+        label: v.network ? t('{name} — нужен интернет', { name: `${v.name} (${v.lang})` }) : `${v.name} (${v.lang})`,
         lang: v.lang,
       }));
       loadError = '';
     } catch (e) {
       items = [];
-      loadError = 'Не удалось получить голоса телефона: ' + (e instanceof Error ? e.message : String(e));
+      loadError = t('Не удалось получить голоса телефона: {m}', { m: e instanceof Error ? e.message : String(e) });
       $(root, '#engine-help').textContent = loadError;
     }
     drawVoices();
@@ -205,11 +214,11 @@ export const settingsScreen: Screen = (root) => {
       const st = $(root, '#folder-status');
       st.className = 'status ' + (m.error ? 'bad' : m.dirty ? 'warn' : 'ok');
       st.textContent = m.error
-        ? m.error
+        ? t(m.error)
         : m.dirty
           ? 'Сохраняю…'
           : m.lastSavedAt
-            ? 'Сохранено в ' + new Date(m.lastSavedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+            ? t('Сохранено в {time}', { time: new Date(m.lastSavedAt).toLocaleTimeString(getLang() === 'en' ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' }) })
             : 'Ещё не сохранялось';
     };
     drawFolder();
@@ -230,7 +239,7 @@ export const settingsScreen: Screen = (root) => {
           location.hash = '#/';
         }
       } catch (e) {
-        toast('Не получилось: ' + (e instanceof Error ? e.message : String(e)));
+        toast(t('Не получилось: {m}', { m: t(e instanceof Error ? e.message : String(e)) }));
       }
     });
   }

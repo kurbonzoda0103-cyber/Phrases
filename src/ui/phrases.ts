@@ -1,4 +1,5 @@
 import { deleteAudio, deleteDecks, deletePhrase, deletePhrases, getAudio, addPhrases, listPhrases, saveAudio, updatePhrase } from '../db/repo';
+import { t } from '../i18n';
 import { playSide, stopAll } from '../speech/player';
 import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
@@ -36,7 +37,7 @@ function selectMode(root: HTMLElement, o: {
     const n = picked.size;
     const del = $<HTMLButtonElement>(bar, '[data-del]');
     del.disabled = n === 0;
-    del.textContent = n ? `Удалить выбранные (${n})` : 'Удалить';
+    del.textContent = n ? t('Удалить выбранные ({n})', { n }) : t('Удалить');
     $(bar, '[data-all]').textContent = n && n === o.items().length ? 'Снять' : 'Все';
     bar.hidden = !on;
     document.body.classList.toggle('selecting', on);
@@ -140,7 +141,7 @@ function phraseItems(list: Phrase[]): string {
         (p) =>
           `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}</small></button>`,
       )
-      .join('') + (list.length > MAX_SHOWN ? `<p class="muted center">Показаны первые ${MAX_SHOWN}. Уточните поиск.</p>` : '')
+      .join('') + (list.length > MAX_SHOWN ? `<p class="muted center">${t('Показаны первые {n}. Уточните поиск.', { n: MAX_SHOWN })}</p>` : '')
   );
 }
 
@@ -164,7 +165,7 @@ export const phrasesScreen: Screen = async (root) => {
     </div>
     <input type="search" id="q" placeholder="Поиск по фразам…" autocomplete="off">
     <div id="decks" class="decks">
-      <button class="item deck" data-deck="${ALL}"><b>Все колоды</b><small>${phrases.length}</small></button>
+      <button class="item deck" data-deck="${ALL}"><b>${t('Все колоды')}</b><small>${phrases.length}</small></button>
       ${decks
         .map(
           (d) =>
@@ -184,12 +185,11 @@ export const phrasesScreen: Screen = async (root) => {
     leaveSelect = selectMode(root, {
       items: () => [...root.querySelectorAll<HTMLElement>('.deck[data-deck]:not([data-deck="' + ALL + '"])')],
       key: (el) => decodeURIComponent(el.dataset.deck!),
-      askText: (n) =>
-        `Удалить колод: ${n} — вместе со всеми их фразами, прогрессом и звуком? Это нельзя отменить.`,
+      askText: (n) => t('Удалить колод: {n} — вместе со всеми их фразами, прогрессом и звуком? Это нельзя отменить.', { n }),
       onDelete: async (names) => {
         const n = await deleteDecks(names);
         if (names.includes(getSettings().deck)) await patchSettings({ deck: '' });
-        toast(`Удалено фраз: ${n}`);
+        toast(t('Удалено фраз: {n}', { n }));
         await phrasesScreen(root);
       },
       onChange: (on) => {
@@ -221,7 +221,7 @@ export const deckScreen: Screen = async (root, param) => {
     .sort((a, b) => b.createdAt - a.createdAt);
   root.innerHTML = `
     <div class="topbar"><button class="small" id="back">← Колоды</button></div>
-    <h1>${isAll ? 'Все колоды' : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
+    <h1>${isAll ? t('Все колоды') : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
     <div id="list">${phrases.length ? phraseItems(phrases) : '<p class="muted center">В этой колоде пока нет фраз.</p>'}</div>`;
   $(root, '#back').addEventListener('click', () => go('#/phrases'));
   bindItems($(root, '#list'));
@@ -229,10 +229,10 @@ export const deckScreen: Screen = async (root, param) => {
   const leave = selectMode(root, {
     items: () => [...root.querySelectorAll<HTMLElement>('#list .item[data-id]')],
     key: (el) => el.dataset.id!,
-    askText: (n) => `Удалить фраз: ${n} — вместе с прогрессом и звуком? Это нельзя отменить.`,
+    askText: (n) => t('Удалить фраз: {n} — вместе с прогрессом и звуком? Это нельзя отменить.', { n }),
     onDelete: async (ids) => {
       const n = await deletePhrases(ids);
-      toast(`Удалено фраз: ${n}`);
+      toast(t('Удалено фраз: {n}', { n }));
       // перерисовать колоду: если фраз не осталось, вернуться к списку колод
       if (n >= phrases.length) go('#/phrases');
       else await deckScreen(root, param);
@@ -298,7 +298,7 @@ export const editScreen: Screen = async (root, param) => {
     for (const l of ['en', 'ru'] as Lang[]) {
       const box = $(root, `[data-lang="${l}"]`);
       const pd = pending[l];
-      const name = pd === 'remove' ? '' : pd ? pd.name + ' (будет сохранён)' : stored[l];
+      const name = pd === 'remove' ? '' : pd ? t('{name} (будет сохранён)', { name: pd.name }) : stored[l];
       $(box, '[data-name]').textContent = name || 'Файла нет';
       $<HTMLButtonElement>(box, '[data-act="play"]').disabled = !name || pd === 'remove';
       $<HTMLButtonElement>(box, '[data-act="del"]').disabled = !name;
@@ -350,7 +350,7 @@ export const editScreen: Screen = async (root, param) => {
     go('#/phrases');
   });
   root.querySelector('#delete')?.addEventListener('click', async () => {
-    if (!confirm(`Удалить фразу «${p.en}» вместе с прогрессом и звуком? Это нельзя отменить.`)) return;
+    if (!confirm(t('Удалить фразу «{en}» вместе с прогрессом и звуком? Это нельзя отменить.', { en: p.en }))) return;
     await deletePhrase(p.id);
     toast('Удалено');
     go('#/phrases');

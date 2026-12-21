@@ -1,7 +1,22 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const pkg = JSON.parse(readFileSync('./package.json', 'utf-8')) as { version: string };
+function commit(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'dev';
+  }
+}
+const d = new Date();
+const stamp = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(`${pkg.version} (${commit()}, ${stamp})`) },
   // Относительные пути: сайт работает и в корне домена, и в подпапке (GitHub Pages).
   base: './',
   server: { host: true, port: 5173 },

@@ -6,6 +6,7 @@ import {
   loadFromFolder,
   saveToFolder,
 } from '../storage/folderStore';
+import { t } from '../i18n';
 import { initSettings, $, esc } from './ctx';
 
 function plural(n: number): string {
@@ -29,9 +30,10 @@ export async function pickFolderFlow(): Promise<boolean> {
   const found = await inspectFolder();
   if (found && found.phrases > 0) {
     const load = confirm(
-      `В этой папке уже есть сохранённые данные: ${found.phrases} ${plural(found.phrases)}.\n\n` +
-        'ОК — загрузить их в приложение (текущие данные в приложении будут заменены).\n' +
-        'Отмена — оставить то, что сейчас в приложении, и записать это в папку поверх старого файла.',
+      t(
+        'В этой папке уже есть сохранённые данные: {n} {w}.\n\nОК — загрузить их в приложение (текущие данные в приложении будут заменены).\nОтмена — оставить то, что сейчас в приложении, и записать это в папку поверх старого файла.',
+        { n: found.phrases, w: t(plural(found.phrases)) },
+      ),
     );
     if (load) {
       await loadFromFolder();
@@ -53,7 +55,7 @@ export function showFolderSetup(root: HTMLElement, reason: 'first' | 'lost'): Pr
         <p class="lead">${
           reason === 'first'
             ? 'Выберите папку на телефоне. В неё приложение будет сохранять фразы, колоды и прогресс. Так они не пропадут, даже если приложение переустановить.'
-            : `Телефон больше не разрешает приложению писать в папку${prev ? ` «${esc(prev.name)}»` : ''}. Выберите её снова (можно ту же).`
+            : t('Телефон больше не разрешает приложению писать в папку{p}. Выберите её снова (можно ту же).', { p: prev ? ` «${esc(prev.name)}»` : '' })
         }</p>
         <button class="primary cta" id="pick">Выбрать папку</button>
         <p class="note" id="err"></p>
@@ -66,7 +68,7 @@ export function showFolderSetup(root: HTMLElement, reason: 'first' | 'lost'): Pr
       try {
         if (await pickFolderFlow()) return resolve();
       } catch (e) {
-        $(root, '#err').textContent = 'Не получилось: ' + (e instanceof Error ? e.message : String(e));
+        $(root, '#err').textContent = t('Не получилось: {m}', { m: t(e instanceof Error ? e.message : String(e)) });
       }
       btn.disabled = false;
     });

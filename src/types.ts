@@ -52,6 +52,7 @@ export interface Settings {
   reviewsPerDay: number | null; // максимум повторений в день; null = автоматически, в 10 раз больше новых
   direction: DirectionSetting;
   deck: string; // '' = все колоды
+  lang: 'ru' | 'en'; // язык интерфейса
   theme: 'auto' | 'light' | 'dark'; // больше не используется: приложение только в тёмной теме
   voices: Record<Lang, VoiceSetting>;
   ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
@@ -66,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reviewsPerDay: null,
   direction: 'both',
   deck: '',
+  lang: 'ru',
   theme: 'auto',
   voices: { en: { uri: '', rate: 0.9 }, ru: { uri: '', rate: 1 } },
   ttsEngine: '',

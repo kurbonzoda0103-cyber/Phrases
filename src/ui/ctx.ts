@@ -1,11 +1,13 @@
 // Общие мелочи интерфейса: настройки в памяти, тема, экранирование текста, всплывающее сообщение.
 import { loadSettings, saveSettings } from '../db/repo';
+import { setLang } from '../i18n';
 import { DEFAULT_SETTINGS, type Settings } from '../types';
 
 let settings: Settings = DEFAULT_SETTINGS;
 
 export async function initSettings(): Promise<Settings> {
   settings = await loadSettings();
+  setLang(settings.lang);
   applyTheme();
   return settings;
 }
@@ -14,6 +16,7 @@ export const getSettings = (): Settings => settings;
 
 export async function patchSettings(p: Partial<Settings>): Promise<Settings> {
   settings = { ...settings, ...p };
+  if (p.lang) setLang(p.lang);
   applyTheme();
   await saveSettings(settings);
   return settings;

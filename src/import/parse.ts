@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // Разбор списка «english | русский» (по одной фразе на строку).
 // Необязательно третья часть — пример: english | русский | пример.
 
@@ -30,19 +31,19 @@ export function parseList(text: string, existing: Iterable<string> = []): Parsed
     const row: ParsedRow = { line: i + 1, raw, en: '', ru: '', example: '', status: 'ok' };
     const parts = raw.split('|').map((p) => p.trim());
     if (parts.length < 2) {
-      return void rows.push({ ...row, status: 'error', reason: 'нет разделителя «|»' });
+      return void rows.push({ ...row, status: 'error', reason: t('нет разделителя «|»') });
     }
     if (parts.length > 3) {
-      return void rows.push({ ...row, status: 'error', reason: 'слишком много «|» (нужно: english | русский)' });
+      return void rows.push({ ...row, status: 'error', reason: t('слишком много «|» (нужно: english | русский)') });
     }
     [row.en, row.ru] = parts;
     row.example = parts[2] ?? '';
-    if (!row.en) return void rows.push({ ...row, status: 'error', reason: 'пустой английский' });
-    if (!row.ru) return void rows.push({ ...row, status: 'error', reason: 'пустой русский' });
+    if (!row.en) return void rows.push({ ...row, status: 'error', reason: t('пустой английский') });
+    if (!row.ru) return void rows.push({ ...row, status: 'error', reason: t('пустой русский') });
     const key = normalizeKey(row.en);
     if (seen.has(key)) {
       row.status = 'dup';
-      row.reason = 'такая фраза уже есть';
+      row.reason = t('такая фраза уже есть');
     } else {
       seen.add(key);
     }

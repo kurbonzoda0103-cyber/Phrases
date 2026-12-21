@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // Интервалы считает готовая библиотека ts-fsrs. Здесь только тонкая обёртка.
 import { createEmptyCard, fsrs, Rating, State, type Card, type Grade as FsrsGrade } from 'ts-fsrs';
 import type { CardRec, FsrsData } from '../types';
@@ -65,14 +66,14 @@ export function previewIntervals(card: FsrsData, now = new Date()): Record<Grade
 
 export function formatInterval(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60000));
-  if (min < 60) return `${min} мин`;
+  if (min < 60) return t('{n} мин', { n: min });
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} ч`;
+  if (h < 24) return t('{n} ч', { n: h });
   const d = Math.round(h / 24);
-  if (d < 30) return `${d} дн`;
+  if (d < 30) return t('{n} дн', { n: d });
   const mo = Math.round(d / 30);
-  if (mo < 12) return `${mo} мес`;
-  return `${Math.round((d / 365) * 10) / 10} г`;
+  if (mo < 12) return t('{n} мес', { n: mo });
+  return t('{n} г', { n: Math.round((d / 365) * 10) / 10 });
 }
 
 function endOfDay(now: Date): number {

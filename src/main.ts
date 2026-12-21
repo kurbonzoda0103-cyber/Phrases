@@ -8,6 +8,7 @@ import '@fontsource/spectral/latin-300-italic.css';
 import '@fontsource/spectral/latin-400-italic.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
+import { loadSavedLang, startAutoTranslate } from './i18n';
 import { configureFolderStore, localStorageMeta, startupSync } from './storage/folderStore';
 import { isAndroidApp, nativeFolderBackend } from './storage/nativeFolder';
 import { initSettings, type Screen } from './ui/ctx';
@@ -31,14 +32,14 @@ const routes: Record<string, { screen: Screen; nav?: string }> = {
   settings: { screen: settingsScreen, nav: 'settings' },
 };
 
-const app = document.getElementById('app')!;
-app.innerHTML = `
-  <main id="view"></main>
-  <nav id="nav">
+const NAV_HTML = `
     <a href="#/" data-nav="home"><i class="ni ni-sky"></i><span>Небо</span></a>
     <a href="#/phrases" data-nav="phrases"><i class="ni ni-list"></i><span>Фразы</span></a>
-    <a href="#/settings" data-nav="settings"><i class="ni ni-gear"></i><span>Настройки</span></a>
-  </nav>`;
+    <a href="#/settings" data-nav="settings"><i class="ni ni-gear"></i><span>Настройки</span></a>`;
+loadSavedLang();
+const app = document.getElementById('app')!;
+app.innerHTML = `<main id="view"></main><nav id="nav">${NAV_HTML}</nav>`;
+startAutoTranslate();
 const view = document.getElementById('view')!;
 const nav = document.getElementById('nav')!;
 
@@ -70,6 +71,11 @@ async function render(): Promise<void> {
 }
 
 window.addEventListener('hashchange', () => void render());
+// Язык сменили в настройках: подписи меню собираем заново (русские, автоперевод сделает остальное) и перерисовываем экран.
+window.addEventListener('langchange', () => {
+  nav.innerHTML = NAV_HTML;
+  void render();
+});
 
 async function boot(): Promise<void> {
   try {
