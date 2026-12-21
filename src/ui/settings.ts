@@ -1,7 +1,8 @@
 import { backupFileName, buildBackup, parseBackup, restoreBackup, BackupError } from '../backup/backup';
 import { speak, speechSupported, voicesFor, watchVoices } from '../speech/voices';
 import { stopAll } from '../speech/player';
-import type { Lang, Settings } from '../types';
+import { listPhrases } from '../db/repo';
+import type { DirectionSetting, Lang, Settings } from '../types';
 import { $, esc, getSettings, initSettings, patchSettings, toast, type Screen } from './ctx';
 
 const SAMPLE: Record<Lang, string> = { en: 'Hello! How are you today?', ru: 'Привет! Как у тебя дела?' };
@@ -14,6 +15,16 @@ export const settingsScreen: Screen = (root) => {
     <div class="card">
       <label class="check"><input type="checkbox" id="auto" ${s.autoSpeak ? 'checked' : ''}> Озвучивать автоматически</label>
       <label>Новых фраз в день <input type="number" id="newPerDay" min="0" max="200" inputmode="numeric" value="${s.newPerDay}"></label>
+      <label>Направление повторения
+        <select id="dir">
+          <option value="both">Оба: EN→RU и RU→EN</option>
+          <option value="en-ru">EN → RU (вижу английский)</option>
+          <option value="ru-en">RU → EN (вижу русский)</option>
+        </select>
+      </label>
+      <label>Колода для повторения
+        <select id="deck"><option value="">Все колоды</option></select>
+      </label>
       <label>Тема
         <select id="theme">
           <option value="auto">Как в телефоне</option>
@@ -45,6 +56,18 @@ export const settingsScreen: Screen = (root) => {
     <p class="muted center" id="storage"></p>`;
 
   $<HTMLSelectElement>(root, '#theme').value = s.theme;
+  $<HTMLSelectElement>(root, '#dir').value = s.direction;
+  $(root, '#dir').addEventListener('change', (e) =>
+    void patchSettings({ direction: (e.target as HTMLSelectElement).value as DirectionSetting }),
+  );
+  void listPhrases().then((all) => {
+    const deckSel = $<HTMLSelectElement>(root, '#deck');
+    const names = [...new Set(all.map((p) => p.deck))].sort((a, b) => a.localeCompare(b, 'ru'));
+    deckSel.innerHTML =
+      '<option value="">Все колоды</option>' + names.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    deckSel.value = names.includes(s.deck) ? s.deck : '';
+    deckSel.addEventListener('change', () => void patchSettings({ deck: deckSel.value }));
+  });
   $(root, '#auto').addEventListener('change', (e) => void patchSettings({ autoSpeak: (e.target as HTMLInputElement).checked }));
   $(root, '#newPerDay').addEventListener('change', (e) => {
     const n = Math.max(0, Math.min(200, Math.floor(Number((e.target as HTMLInputElement).value) || 0)));

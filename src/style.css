@@ -151,16 +151,6 @@ button.ghost { background: transparent; border-color: var(--border); }
   content: counter(s); flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent-soft); color: var(--accent); font-weight: 700;
 }
-.pod { padding: 18px 20px; border-radius: 22px; background: var(--accent-soft); margin: 0 0 14px; }
-.pod-head { display: flex; align-items: center; justify-content: space-between; color: var(--accent); font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
-.pod-head button { font-size: 22px; min-height: 44px; width: 48px; padding: 0; margin: -6px -8px -6px 0; border: 0; }
-.pod-en { font-family: var(--serif); font-size: 25px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
-.pod-ru { color: var(--muted); font-size: 18px; margin-top: 2px; }
-.pod-ex { margin-top: 8px; font-style: italic; color: var(--muted); font-size: 16px; }
-.tune { border: 1px solid var(--border); border-radius: 18px; background: var(--card); padding: 0 16px; margin-bottom: 8px; }
-.tune summary { color: var(--muted); font-size: 16px; list-style-position: inside; }
-.tune[open] { padding-bottom: 10px; }
-
 .rise { animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--d, 0) * 90ms); }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } .quota .bar i { transition: none; } }

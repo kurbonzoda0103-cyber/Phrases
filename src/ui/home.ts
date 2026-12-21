@@ -1,8 +1,8 @@
 import { listCards, listPhrases } from '../db/repo';
 import { buildQueue, todayKey } from '../srs/scheduler';
-import { playSide, unlockAudio } from '../speech/player';
-import type { DirectionSetting, Phrase } from '../types';
-import { $, esc, getSettings, go, patchSettings, type Screen } from './ctx';
+import { unlockAudio } from '../speech/player';
+import type { DirectionSetting } from '../types';
+import { getSettings, go, type Screen } from './ctx';
 
 export function directionsOf(d: DirectionSetting): Array<'en-ru' | 'ru-en'> {
   return d === 'both' ? ['en-ru', 'ru-en'] : [d];
@@ -29,15 +29,6 @@ function plural(n: number, one: string, few: string, many: string): string {
   return many;
 }
 
-/** Одна и та же фраза в течение дня, на следующий день — другая. */
-function phraseOfTheDay(phrases: Phrase[]): Phrase | null {
-  if (phrases.length === 0) return null;
-  const sorted = [...phrases].sort((a, b) => a.createdAt - b.createdAt);
-  let h = 0;
-  for (const ch of todayKey()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return sorted[h % sorted.length];
-}
-
 export const homeScreen: Screen = async (root) => {
   const [phrases, cards] = await Promise.all([listPhrases(), listCards()]);
   const s = getSettings();
@@ -62,8 +53,8 @@ export const homeScreen: Screen = async (root) => {
     return;
   }
 
-  const decks = [...new Set(phrases.map((p) => p.deck))].sort();
-  const deck = decks.includes(s.deck) ? s.deck : '';
+  const decks = new Set(phrases.map((p) => p.deck));
+  const deck = decks.has(s.deck) ? s.deck : '';
   const ids = deck ? new Set(phrases.filter((p) => p.deck === deck).map((p) => p.id)) : null;
   const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
   const q = buildQueue(cards, created, { directions: directionsOf(s.direction), newLimit: newLeftToday(), phraseIds: ids });
@@ -71,7 +62,6 @@ export const homeScreen: Screen = async (root) => {
   const minutes = Math.max(1, Math.round(total * 0.4));
   const usedNew = Math.min(s.newPerDay, s.newToday.date === todayKey() ? s.newToday.count : 0);
   const pct = s.newPerDay > 0 ? Math.round((usedNew / s.newPerDay) * 100) : 0;
-  const pod = phraseOfTheDay(phrases)!;
 
   const lead =
     total === 0
@@ -94,53 +84,8 @@ export const homeScreen: Screen = async (root) => {
         <div class="bar"><i style="width:${pct}%"></i></div>
         <span>Новых сегодня: ${usedNew} из ${s.newPerDay}</span>
       </div>
-    </section>
+    </section>`;
 
-    <section class="pod rise" style="--d:1">
-      <div class="pod-head"><span>Фраза дня</span>
-        <button class="small ghost" id="say-pod" aria-label="Послушать">🔊</button></div>
-      <div class="pod-en">${esc(pod.en)}</div>
-      <div class="pod-ru">${esc(pod.ru)}</div>
-      ${pod.example ? `<div class="pod-ex">${esc(pod.example)}</div>` : ''}
-    </section>
-
-    <details class="tune rise" style="--d:2">
-      <summary>Настроить повторение</summary>
-      <label>Направление
-        <select id="dir">
-          <option value="both">Оба: EN→RU и RU→EN</option>
-          <option value="en-ru">EN → RU (вижу английский)</option>
-          <option value="ru-en">RU → EN (вижу русский)</option>
-        </select>
-      </label>
-      <label>Колода
-        <select id="deck">
-          <option value="">Все колоды</option>
-          ${decks.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('')}
-        </select>
-      </label>
-      <p class="muted">Всего фраз: ${phrases.length}</p>
-    </details>`;
-
-  $<HTMLSelectElement>(root, '#dir').value = s.direction;
-  $<HTMLSelectElement>(root, '#deck').value = deck;
-  const tune = $<HTMLDetailsElement>(root, '.tune');
-  const rerender = async () => {
-    const open = tune.open;
-    await homeScreen(root);
-    if (open) $<HTMLDetailsElement>(root, '.tune').open = true;
-  };
-  $(root, '#dir').addEventListener('change', async (e) => {
-    await patchSettings({ direction: (e.target as HTMLSelectElement).value as DirectionSetting });
-    void rerender();
-  });
-  $(root, '#deck').addEventListener('change', async (e) => {
-    await patchSettings({ deck: (e.target as HTMLSelectElement).value });
-    void rerender();
-  });
-  $(root, '#say-pod').addEventListener('click', () => {
-    void playSide(pod.id, 'en', pod.en, getSettings());
-  });
   root.querySelector('#start')?.addEventListener('click', () => {
     unlockAudio(); // звук разрешается только внутри нажатия
     go('#/review');
