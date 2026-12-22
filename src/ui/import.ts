@@ -2,12 +2,14 @@ import { addPhrases, listPhrases } from '../db/repo';
 import { parseList, summarize, type ParsedRow } from '../import/parse';
 import { t } from '../i18n';
 import { DEFAULT_DECK } from '../types';
-import { $, esc, getSettings, go, toast, type Screen } from './ctx';
+import { $, bindDeckPicker, deckPickerHtml, esc, getSettings, go, toast, type Screen } from './ctx';
 
 const EXAMPLE = 'I am hungry | Я голоден\nCan you help me? | Ты можешь мне помочь?\nSee you tomorrow | Увидимся завтра';
 
 export const importScreen: Screen = async (root) => {
-  const existing = (await listPhrases()).map((p) => p.en);
+  const all = await listPhrases();
+  const existing = all.map((p) => p.en);
+  const existingDecks = [...new Set(all.map((p) => p.deck))];
   root.innerHTML = `
     <div class="topbar"><button class="small" id="back">← Назад</button></div>
     <h1>Вставка списком</h1>
@@ -18,9 +20,10 @@ export const importScreen: Screen = async (root) => {
       <p class="muted">${t('Хотите добавить пример предложения — поставьте ещё одну черту и напишите его третьим: {ex}. Строки без черты приложение не сохранит и покажет, где ошибка.', { ex: "<code>I am hungry | Я голоден | I am hungry, let's eat</code>" })}</p>
     </div>
     <textarea id="text" rows="8" placeholder="${esc(EXAMPLE)}" spellcheck="false"></textarea>
-    <label>Колода <input id="deck" value="${esc(getSettings().deck || DEFAULT_DECK)}" autocomplete="off"></label>
+    ${deckPickerHtml([DEFAULT_DECK, ...existingDecks], getSettings().deck || DEFAULT_DECK)}
     <button class="primary" id="check">Проверить</button>
     <div id="preview"></div>`;
+  const pickedDeck = bindDeckPicker(root);
   $(root, '#back').addEventListener('click', () => go('#/phrases'));
   const preview = $(root, '#preview');
   let rows: ParsedRow[] = [];
@@ -67,7 +70,7 @@ export const importScreen: Screen = async (root) => {
     save.addEventListener('click', async () => {
       const take = rows.filter((r) => r.status === 'ok' || (r.status === 'dup' && dups?.checked));
       save.disabled = true;
-      await addPhrases(take.map((r) => ({ en: r.en, ru: r.ru, example: r.example, deck: $<HTMLInputElement>(root, '#deck').value })));
+      await addPhrases(take.map((r) => ({ en: r.en, ru: r.ru, example: r.example, deck: pickedDeck() })));
       toast(t('Добавлено фраз: {n}', { n: take.length }));
       go('#/');
     });

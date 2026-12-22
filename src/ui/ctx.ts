@@ -1,6 +1,6 @@
 // Общие мелочи интерфейса: настройки в памяти, тема, экранирование текста, всплывающее сообщение.
 import { loadSettings, saveSettings } from '../db/repo';
-import { setLang } from '../i18n';
+import { setLang, t } from '../i18n';
 import { DEFAULT_SETTINGS, type Settings } from '../types';
 
 let settings: Settings = DEFAULT_SETTINGS;
@@ -69,3 +69,29 @@ export function go(hash: string): void {
 }
 
 export type Screen = (root: HTMLElement, param?: string) => void | Promise<void | (() => void)> | (() => void);
+
+const NEW_DECK = '__new__';
+
+/** Выбор колоды списком: существующие колоды + пункт «Новая колода…», при выборе которого появляется поле для названия. */
+export function deckPickerHtml(decks: string[], current: string): string {
+  const list = [...new Set([...decks, current].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+  return `<label>${t('Колода')}
+      <select id="deck-sel" data-user>
+        ${list.map((d) => `<option value="${esc(d)}"${d === current ? ' selected' : ''}>${esc(d)}</option>`).join('')}
+        <option value="${NEW_DECK}">${t('＋ Новая колода…')}</option>
+      </select>
+    </label>
+    <input id="deck-new" placeholder="${t('Название новой колоды')}" autocomplete="off" hidden>`;
+}
+
+/** Подключить выбор колоды (после вставки deckPickerHtml в страницу). Возвращает функцию «какая колода выбрана». */
+export function bindDeckPicker(root: ParentNode): () => string {
+  const sel = $<HTMLSelectElement>(root, '#deck-sel');
+  const inp = $<HTMLInputElement>(root, '#deck-new');
+  sel.addEventListener('change', () => {
+    const isNew = sel.value === NEW_DECK;
+    inp.hidden = !isNew;
+    if (isNew) inp.focus();
+  });
+  return () => (sel.value === NEW_DECK ? inp.value.trim() : sel.value);
+}

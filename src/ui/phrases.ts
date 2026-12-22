@@ -2,7 +2,7 @@ import { deleteAudio, deleteDecks, deletePhrase, deletePhrases, getAudio, addPhr
 import { t } from '../i18n';
 import { playSide, stopAll } from '../speech/player';
 import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
-import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
+import { $, bindDeckPicker, deckPickerHtml, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 
 /**
  * Режим выбора включается долгим нажатием на элемент списка: появляются галочки, нажатый элемент уже отмечен,
@@ -267,8 +267,7 @@ export const editScreen: Screen = async (root, param) => {
       <label>Английский <input id="en" value="${esc(p.en)}" autocapitalize="sentences" autocomplete="off"></label>
       <label>Русский <input id="ru" value="${esc(p.ru)}" autocomplete="off"></label>
       <label>Пример (необязательно) <input id="example" value="${esc(p.example)}" autocomplete="off"></label>
-      <label>Колода <input id="deck" value="${esc(p.deck)}" list="decks" autocomplete="off"></label>
-      <datalist id="decks">${decks.map((d) => `<option value="${esc(d)}">`).join('')}</datalist>
+      ${deckPickerHtml(decks, p.deck)}
     </div>
     <div class="card">
       <h2>Свой звук</h2>
@@ -293,6 +292,7 @@ export const editScreen: Screen = async (root, param) => {
     ${isNewPhrase ? '' : '<button class="danger" id="delete">Удалить фразу</button>'}`;
 
   const field = (id: string) => $<HTMLInputElement>(root, '#' + id);
+  const pickedDeck = bindDeckPicker(root);
 
   function refreshAudio(): void {
     for (const l of ['en', 'ru'] as Lang[]) {
@@ -338,7 +338,7 @@ export const editScreen: Screen = async (root, param) => {
       $(root, '#err').textContent = 'Заполните английский и русский.';
       return;
     }
-    const data = { en, ru, example: field('example').value, deck: field('deck').value };
+    const data = { en, ru, example: field('example').value, deck: pickedDeck() };
     const id = existing ? existing.id : (await addPhrases([data]))[0].id;
     if (existing) await updatePhrase({ ...existing, ...data });
     for (const l of ['en', 'ru'] as Lang[]) {

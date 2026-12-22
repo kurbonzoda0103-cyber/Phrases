@@ -93,6 +93,8 @@ const EN: Record<string, string> = {
   'Изменить фразу': 'Edit phrase',
   'Пример (необязательно)': 'Example (optional)',
   'Колода': 'Deck',
+  '＋ Новая колода…': '＋ New deck…',
+  'Название новой колоды': 'New deck name',
   'Свой звук': 'Your own audio',
   'MP3, M4A или WAV. Если файла нет, фразу произнесёт голос телефона.': 'MP3, M4A or WAV. If there is no file, the phone voice will read the phrase.',
   'Английская сторона': 'English side',
