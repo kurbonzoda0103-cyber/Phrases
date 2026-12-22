@@ -32,8 +32,17 @@ export function todayQueue(phrases: Phrase[], cards: CardRec[]): Queue {
     newLimit: newLeftToday(),
     reviewLimit: reviewsLeftToday(),
     reviewsPerDay: reviewsPerDay(),
+    aheadLimit: aheadLeftToday(),
     phraseIds: ids && ids.size ? ids : null,
   });
+}
+
+/** Сколько карточек можно взять «наперёд», если повторять нечего: в сумме за день не больше «новых в день». */
+export function aheadLeftToday(): number {
+  const s = getSettings();
+  const k = todayKey();
+  const done = (s.newToday.date === k ? s.newToday.count : 0) + (s.reviewsToday.date === k ? s.reviewsToday.count : 0);
+  return Math.min(Math.max(0, s.newPerDay - done), reviewsLeftToday());
 }
 
 export function newLeftToday(): number {

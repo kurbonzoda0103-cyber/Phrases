@@ -99,6 +99,7 @@ export interface QueueOptions {
   newLimit: number; // сколько новых ещё можно сегодня
   reviewLimit?: number; // сколько повторений ещё можно показать сегодня (по умолчанию без ограничения)
   reviewsPerDay?: number; // дневной максимум повторений: если накопилось столько же или больше — новые не добавляем
+  aheadLimit?: number; // если на сегодня пусто — сколько карточек взять «наперёд» (ближайшие по сроку)
   phraseIds?: Set<string> | null; // фильтр по колоде
   now?: Date;
   random?: () => number;
@@ -119,15 +120,27 @@ export function buildQueue(cards: CardRec[], phraseCreated: Map<string, number>,
   const due = o.reviewLimit === undefined ? dueAll : dueAll.slice(0, Math.max(0, o.reviewLimit));
   // Накопилось повторений на весь дневной максимум или больше — сначала разбираем их, новые не добавляем.
   const blocked = o.reviewsPerDay !== undefined && dueAll.length >= o.reviewsPerDay;
-  const fresh = blocked
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const newCards = blocked
     ? []
     : cards
         .filter((c) => ok(c) && isNew(c))
-        .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0))
-        .slice(0, Math.max(0, o.newLimit));
+        .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0));
+  // Фразы, добавленные сегодня, доступны сегодня всегда — даже если дневной лимит новых уже выбран.
+  const fresh = newCards.filter(
+    (c, i) => i < Math.max(0, o.newLimit) || (phraseCreated.get(c.phraseId) ?? 0) >= startOfToday,
+  );
   for (let i = fresh.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
+  }
+  // На сегодня ничего нет — берём наперёд те, что скоро придут по сроку, чтобы занятие было каждый день.
+  if (due.length + fresh.length === 0 && (o.aheadLimit ?? 0) > 0) {
+    const ahead = cards
+      .filter((c) => ok(c) && !isNew(c) && !isDue(c, now))
+      .sort((a, b) => a.fsrs.due - b.fsrs.due)
+      .slice(0, o.aheadLimit);
+    due.push(...ahead);
   }
   return { due, fresh };
 }
