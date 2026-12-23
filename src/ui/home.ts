@@ -24,15 +24,27 @@ export function reviewsLeftToday(): number {
 }
 
 /** Очередь на сегодня с учётом обоих лимитов (одна и та же для главного экрана и повторения). */
-export function todayQueue(phrases: Phrase[], cards: CardRec[]): Queue {
+let extraNext = false;
+/** Нажали «Повторить ещё»: следующее повторение берёт ближайшие карточки наперёд, не глядя на дневные лимиты. */
+export function requestExtra(): void {
+  extraNext = true;
+}
+export function takeExtra(): boolean {
+  const v = extraNext;
+  extraNext = false;
+  return v;
+}
+
+export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): Queue {
   const s = getSettings();
   const ids = s.deck ? new Set(phrases.filter((p) => p.deck === s.deck).map((p) => p.id)) : null;
   return buildQueue(cards, new Map(phrases.map((p) => [p.id, p.createdAt])), {
     directions: directionsOf(s.direction),
     newLimit: newLeftToday(),
-    reviewLimit: reviewsLeftToday(),
-    reviewsPerDay: reviewsPerDay(),
-    aheadLimit: aheadLeftToday(),
+    reviewLimit: extra ? undefined : reviewsLeftToday(),
+    reviewsPerDay: extra ? undefined : reviewsPerDay(),
+    aheadLimit: extra ? Math.max(10, s.newPerDay) : aheadLeftToday(),
+    phraseDeck: new Map(phrases.map((p) => [p.id, p.deck])),
     phraseIds: ids && ids.size ? ids : null,
   });
 }
@@ -108,6 +120,7 @@ export const homeScreen: Screen = async (root) => {
         </button>
         <p class="orb-note">${esc(note)}</p>
         ${empty ? '<button class="linkish" id="one">Или одну фразу</button>' : ''}
+        ${!empty && !ready ? '<button class="linkish" id="more">Повторить ещё</button>' : ''}
       </div>
       <aside class="peek" id="peek" hidden aria-live="polite"></aside>
     </div>`;
@@ -138,6 +151,11 @@ export const homeScreen: Screen = async (root) => {
   $(root, '#orb').addEventListener('click', () => {
     if (empty) return go('#/import');
     unlockAudio(); // звук разрешается только внутри нажатия
+    go('#/review');
+  });
+  root.querySelector('#more')?.addEventListener('click', () => {
+    unlockAudio();
+    requestExtra();
     go('#/review');
   });
   root.querySelector('#one')?.addEventListener('click', () => go('#/phrase/new'));

@@ -108,6 +108,14 @@ describe('очередь на день', () => {
     expect(none.due).toHaveLength(0);
   });
 
+  it('колоды чередуются: ни одна не остаётся без очереди', () => {
+    const mk = new Map<string, number>([['e1', 1], ['e2', 2], ['e3', 3], ['c1', 4], ['c2', 5]]);
+    const deck = new Map<string, string>([['e1', 'English'], ['e2', 'English'], ['e3', 'English'], ['c1', 'Cyber'], ['c2', 'Cyber']]);
+    const cs = ['e1', 'e2', 'e3', 'c1', 'c2'].map((id) => card(id, 'en-ru'));
+    const q = buildQueue(cs, mk, { directions: ['en-ru'], newLimit: 2, phraseDeck: deck, now: new Date('2026-03-12T09:00:00'), random: () => 0.9 });
+    expect(q.fresh.map((c) => deck.get(c.phraseId)).sort()).toEqual(['Cyber', 'English']);
+  });
+
   it('направления учитываются, прогресс у каждого свой', () => {
     const both = [card('p0', 'en-ru'), card('p0', 'ru-en')];
     const onlyRu = buildQueue(both, created, { directions: ['ru-en'], newLimit: 8, now: T0 });

@@ -5,7 +5,7 @@ import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '.
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
-import { todayQueue } from './home';
+import { takeExtra, todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
@@ -13,7 +13,7 @@ const SOON_MS = 20 * 60000; // карточки, которые вернутся
 export const reviewScreen: Screen = async (root) => {
   const [phrases, cards] = await Promise.all([listPhrases(), listCards()]);
   const byId = new Map<string, Phrase>(phrases.map((p) => [p.id, p]));
-  const q = todayQueue(phrases, cards);
+  const q = todayQueue(phrases, cards, takeExtra());
   const queue: CardRec[] = [...q.due, ...q.fresh];
   const total = queue.length;
   let done = 0;

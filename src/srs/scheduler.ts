@@ -100,6 +100,7 @@ export interface QueueOptions {
   reviewLimit?: number; // сколько повторений ещё можно показать сегодня (по умолчанию без ограничения)
   reviewsPerDay?: number; // дневной максимум повторений: если накопилось столько же или больше — новые не добавляем
   aheadLimit?: number; // если на сегодня пусто — сколько карточек взять «наперёд» (ближайшие по сроку)
+  phraseDeck?: Map<string, string>; // колода каждой фразы: чтобы ни одна колода не оставалась без очереди
   phraseIds?: Set<string> | null; // фильтр по колоде
   now?: Date;
   random?: () => number;
@@ -108,6 +109,23 @@ export interface QueueOptions {
 export interface Queue {
   due: CardRec[];
   fresh: CardRec[];
+}
+
+/** Поочерёдно по одной карточке из каждой колоды (порядок внутри колоды сохраняется). */
+function interleave(cards: CardRec[], deckOf?: Map<string, string>): CardRec[] {
+  if (!deckOf) return cards;
+  const groups = new Map<string, CardRec[]>();
+  for (const c of cards) {
+    const d = deckOf.get(c.phraseId) ?? '';
+    const g = groups.get(d);
+    if (g) g.push(c);
+    else groups.set(d, [c]);
+  }
+  if (groups.size < 2) return cards;
+  const lists = [...groups.values()];
+  const out: CardRec[] = [];
+  for (let i = 0; out.length < cards.length; i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
 }
 
 /** Собрать очередь на сегодня: сначала повторения (по сроку), потом новые (перемешаны). */
@@ -123,9 +141,12 @@ export function buildQueue(cards: CardRec[], phraseCreated: Map<string, number>,
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const newCards = blocked
     ? []
-    : cards
-        .filter((c) => ok(c) && isNew(c))
-        .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0));
+    : interleave(
+        cards
+          .filter((c) => ok(c) && isNew(c))
+          .sort((a, b) => (phraseCreated.get(a.phraseId) ?? 0) - (phraseCreated.get(b.phraseId) ?? 0)),
+        o.phraseDeck,
+      );
   // Фразы, добавленные сегодня, доступны сегодня всегда — даже если дневной лимит новых уже выбран.
   const fresh = newCards.filter(
     (c, i) => i < Math.max(0, o.newLimit) || (phraseCreated.get(c.phraseId) ?? 0) >= startOfToday,
@@ -136,10 +157,10 @@ export function buildQueue(cards: CardRec[], phraseCreated: Map<string, number>,
   }
   // На сегодня ничего нет — берём наперёд те, что скоро придут по сроку, чтобы занятие было каждый день.
   if (due.length + fresh.length === 0 && (o.aheadLimit ?? 0) > 0) {
-    const ahead = cards
-      .filter((c) => ok(c) && !isNew(c) && !isDue(c, now))
-      .sort((a, b) => a.fsrs.due - b.fsrs.due)
-      .slice(0, o.aheadLimit);
+    const ahead = interleave(
+      cards.filter((c) => ok(c) && !isNew(c) && !isDue(c, now)).sort((a, b) => a.fsrs.due - b.fsrs.due),
+      o.phraseDeck,
+    ).slice(0, o.aheadLimit);
     due.push(...ahead);
   }
   return { due, fresh };

@@ -49,6 +49,7 @@ const EN: Record<string, string> = {
   'Добавить': 'Add',
   'Начать': 'Start',
   'Отдых': 'Rest',
+  'Повторить ещё': 'Review more',
   'Или одну фразу': 'Or a single phrase',
   'Здесь пока темно. Каждая фраза станет звездой.': 'It is dark here for now. Every phrase will become a star.',
   'Коснитесь звезды — она произнесёт свою фразу.': 'Tap a star and it will say its phrase.',
