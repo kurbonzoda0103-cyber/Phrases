@@ -5,7 +5,7 @@ import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '.
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
-import { takeExtra, todayQueue } from './home';
+import { bumpDeckToday, takeExtra, todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
@@ -104,6 +104,7 @@ export const reviewScreen: Screen = async (root) => {
       await patchSettings({
         newToday: wasNew ? { date: todayKey(), count } : st,
         reviewsToday: wasNew ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
+        deckToday: bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew),
         reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
       });
     } catch {

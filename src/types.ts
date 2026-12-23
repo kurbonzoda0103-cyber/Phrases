@@ -59,6 +59,7 @@ export interface Settings {
   reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране
   newToday: { date: string; count: number };
   reviewsToday: { date: string; count: number }; // сколько повторений уже сделано сегодня
+  deckToday: { date: string; decks: Record<string, { n: number; r: number }> }; // то же по каждой колоде: лимиты у всех колод одинаковые и свои
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -74,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reviewDays: [],
   newToday: { date: '', count: 0 },
   reviewsToday: { date: '', count: 0 },
+  deckToday: { date: '', decks: {} },
 };
 
 export const DEFAULT_DECK = 'Основная';

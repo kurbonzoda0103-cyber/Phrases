@@ -1,7 +1,7 @@
 import { listCards, listPhrases } from '../db/repo';
 import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/scheduler';
 import { playSide, unlockAudio } from '../speech/player';
-import type { CardRec, DirectionSetting, Phrase } from '../types';
+import type { CardRec, DirectionSetting, Phrase, Settings } from '../types';
 import { t } from '../i18n';
 import { $, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
@@ -17,13 +17,22 @@ export function reviewsPerDay(): number {
   return s.reviewsPerDay ?? s.newPerDay * 10;
 }
 
-export function reviewsLeftToday(): number {
-  const s = getSettings();
-  const used = s.reviewsToday.date === todayKey() ? s.reviewsToday.count : 0;
-  return Math.max(0, reviewsPerDay() - used);
+/** Сколько новых (n) и повторений (r) уже сделано сегодня в колоде. */
+function usedToday(deck: string): { n: number; r: number } {
+  const d = getSettings().deckToday;
+  return d.date === todayKey() ? (d.decks[deck] ?? { n: 0, r: 0 }) : { n: 0, r: 0 };
 }
 
-/** Очередь на сегодня с учётом обоих лимитов (одна и та же для главного экрана и повторения). */
+/** Записать оценку в дневной счётчик колоды (новая карточка или повторение). */
+export function bumpDeckToday(deck: string, wasNew: boolean): Settings['deckToday'] {
+  const k = todayKey();
+  const cur = getSettings().deckToday;
+  const decks = cur.date === k ? { ...cur.decks } : {};
+  const u = decks[deck] ?? { n: 0, r: 0 };
+  decks[deck] = wasNew ? { n: u.n + 1, r: u.r } : { n: u.n, r: u.r + 1 };
+  return { date: k, decks };
+}
+
 let extraNext = false;
 /** Нажали «Повторить ещё»: следующее повторение берёт ближайшие карточки наперёд, не глядя на дневные лимиты. */
 export function requestExtra(): void {
@@ -35,32 +44,37 @@ export function takeExtra(): boolean {
   return v;
 }
 
+/**
+ * Очередь на сегодня. Каждая колода считается отдельно по одним и тем же правилам и со своими дневными лимитами;
+ * режим «Все колоды» — просто сумма очередей всех колод, поэтому колоды ведут себя одинаково.
+ */
 export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): Queue {
   const s = getSettings();
-  const ids = s.deck ? new Set(phrases.filter((p) => p.deck === s.deck).map((p) => p.id)) : null;
-  return buildQueue(cards, new Map(phrases.map((p) => [p.id, p.createdAt])), {
-    directions: directionsOf(s.direction),
-    newLimit: newLeftToday(),
-    reviewLimit: extra ? undefined : reviewsLeftToday(),
-    reviewsPerDay: extra ? undefined : reviewsPerDay(),
-    aheadLimit: extra ? Math.max(10, s.newPerDay) : aheadLeftToday(),
-    phraseDeck: new Map(phrases.map((p) => [p.id, p.deck])),
-    phraseIds: ids && ids.size ? ids : null,
-  });
-}
-
-/** Сколько карточек можно взять «наперёд», если повторять нечего: в сумме за день не больше «новых в день». */
-export function aheadLeftToday(): number {
-  const s = getSettings();
-  const k = todayKey();
-  const done = (s.newToday.date === k ? s.newToday.count : 0) + (s.reviewsToday.date === k ? s.reviewsToday.count : 0);
-  return Math.min(Math.max(0, s.newPerDay - done), reviewsLeftToday());
-}
-
-export function newLeftToday(): number {
-  const s = getSettings();
-  const used = s.newToday.date === todayKey() ? s.newToday.count : 0;
-  return Math.max(0, s.newPerDay - used);
+  const scope = s.deck && phrases.some((p) => p.deck === s.deck) ? phrases.filter((p) => p.deck === s.deck) : phrases;
+  const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
+  const byDeck = new Map<string, Set<string>>();
+  for (const p of scope) {
+    const set = byDeck.get(p.deck);
+    if (set) set.add(p.id);
+    else byDeck.set(p.deck, new Set([p.id]));
+  }
+  const out: Queue = { due: [], fresh: [] };
+  for (const [deck, ids] of byDeck) {
+    const u = usedToday(deck);
+    const revLeft = Math.max(0, reviewsPerDay() - u.r);
+    const q = buildQueue(cards, created, {
+      directions: directionsOf(s.direction),
+      newLimit: Math.max(0, s.newPerDay - u.n),
+      reviewLimit: extra ? undefined : revLeft,
+      reviewsPerDay: extra ? undefined : reviewsPerDay(),
+      aheadLimit: extra ? Math.max(10, s.newPerDay) : Math.min(Math.max(0, s.newPerDay - u.n - u.r), revLeft),
+      phraseIds: ids,
+    });
+    out.due.push(...q.due);
+    out.fresh.push(...q.fresh);
+  }
+  out.due.sort((a, b) => a.fsrs.due - b.fsrs.due);
+  return out;
 }
 
 const HINT_KEY = 'phrases.skyHint';
@@ -97,9 +111,7 @@ export const homeScreen: Screen = async (root) => {
       ? takeHint()
         ? 'Коснитесь звезды — она произнесёт свою фразу.'
         : ''
-      : reviewsLeftToday() === 0
-        ? 'На сегодня достаточно: дневной лимит повторений выполнен.'
-        : wait !== null
+      : wait !== null
         ? t('Небо спокойно. Следующая звезда загорится через {t}.', { t: formatInterval(wait) })
         : 'Небо спокойно.';
 
