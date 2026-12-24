@@ -54,6 +54,7 @@ const EN: Record<string, string> = {
   'Я это уже знаю, не повторять': 'I already know this, do not review',
   'Больше не покажу. Вернуть можно в самой фразе.': 'Will not show it again. You can bring it back on the phrase screen.',
   'уже знаю': 'known',
+  'Можно смахнуть карточку: вправо «Хорошо», влево «Снова».': 'You can swipe the card: right for “Good”, left for “Again”.',
   'Трудные': 'Difficult',
   '⚡ Трудная': '⚡ Difficult',
   '⚡ Пометить трудной': '⚡ Mark as difficult',

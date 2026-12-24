@@ -112,6 +112,12 @@ nav#nav a.active .ni { color: var(--accent); filter: drop-shadow(0 0 6px rgba(25
 .flash .text.dim { font-size: 24px; color: var(--muted); }
 .flash .example { color: var(--muted); font-family: var(--serif); font-style: italic; }
 .flash hr { border: 0; border-top: 1px solid var(--border); margin: 20px 40px; }
+html, body { overflow-x: clip; } /* улетающая карточка не растягивает экран */
+/* Оценка свайпом: вбок ведём карточку, вверх-вниз экран листается как обычно. */
+.flash.swipe { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.flash.swipe.back { transition: transform 0.17s ease-out; }
+.swipe-tag { position: absolute; top: 6px; left: 0; right: 0; opacity: 0; font-weight: 600; pointer-events: none; color: var(--ok); }
+.swipe-tag[data-g='again'] { color: var(--bad); }
 .marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; }
 .marks [aria-pressed='true'] { color: var(--accent); text-decoration: none; }
 .note { color: var(--warn); font-size: 14px; min-height: 0; }

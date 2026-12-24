@@ -6,9 +6,23 @@ import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 import { bumpDeckToday, hardQueue, takeExtra, todayQueue } from './home';
+import { bindSwipe } from './swipe';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
+
+const HINT_KEY = 'phrases.swipeHint';
+/** Подсказка про свайп показывается только на первых трёх ответах. */
+function takeSwipeHint(): boolean {
+  try {
+    const n = Number(localStorage.getItem(HINT_KEY) ?? 0);
+    if (n >= 3) return false;
+    localStorage.setItem(HINT_KEY, String(n + 1));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const reviewScreen: Screen = async (root, param) => {
   const hardOnly = param === 'hard'; // занятие только по трудным фразам
@@ -78,6 +92,7 @@ export const reviewScreen: Screen = async (root, param) => {
       <div class="grades">
         ${GRADES.map((g) => `<button class="grade ${g}" data-g="${g}">${GRADE_LABEL[g]}<small>${iv[g]}</small></button>`).join('')}
       </div>
+      ${takeSwipeHint() ? '<p class="muted center">Можно смахнуть карточку: вправо «Хорошо», влево «Снова».</p>' : ''}
       <div class="marks">
         <button class="linkish" id="hard" aria-pressed="false"></button>
         <button class="linkish" id="known">Я это уже знаю</button>
@@ -107,10 +122,12 @@ export const reviewScreen: Screen = async (root, param) => {
     root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) =>
       b.addEventListener('click', () => void rate(c, b.dataset.g as Grade)),
     );
+    bindSwipe($(root, '.flash'), { good: t(GRADE_LABEL.good), again: t(GRADE_LABEL.again) }, (g) => void rate(c, g));
     if (getSettings().autoSpeak) void speakSide(c, 'back', noteB);
   }
 
   async function rate(c: CardRec, g: Grade): Promise<void> {
+    if (queue[0] !== c) return; // уже оценена (двойное нажатие или свайп вместе с кнопкой)
     stopAll();
     const wasNew = isNew(c);
     const now = new Date();
