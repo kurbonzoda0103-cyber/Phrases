@@ -139,7 +139,7 @@ function phraseItems(list: Phrase[]): string {
       .slice(0, MAX_SHOWN)
       .map(
         (p) =>
-          `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}</small></button>`,
+          `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}${p.known ? ' ✓ ' + t('уже знаю') : ''}</small></button>`,
       )
       .join('') + (list.length > MAX_SHOWN ? `<p class="muted center">${t('Показаны первые {n}. Уточните поиск.', { n: MAX_SHOWN })}</p>` : '')
   );
@@ -268,6 +268,7 @@ export const editScreen: Screen = async (root, param) => {
       <label>Русский <input id="ru" value="${esc(p.ru)}" autocomplete="off"></label>
       <label>Пример (необязательно) <input id="example" value="${esc(p.example)}" autocomplete="off"></label>
       ${deckPickerHtml(decks, p.deck)}
+      ${isNewPhrase ? '' : `<label class="check"><input type="checkbox" id="known" ${p.known ? 'checked' : ''}> Я это уже знаю, не повторять</label>`}
     </div>
     <div class="card">
       <h2>Свой звук</h2>
@@ -340,7 +341,7 @@ export const editScreen: Screen = async (root, param) => {
     }
     const data = { en, ru, example: field('example').value, deck: pickedDeck() };
     const id = existing ? existing.id : (await addPhrases([data]))[0].id;
-    if (existing) await updatePhrase({ ...existing, ...data });
+    if (existing) await updatePhrase({ ...existing, ...data, known: field('known').checked });
     for (const l of ['en', 'ru'] as Lang[]) {
       const pd = pending[l];
       if (pd === 'remove') await deleteAudio(id, l);

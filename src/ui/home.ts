@@ -54,6 +54,7 @@ export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): 
   const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
   const byDeck = new Map<string, Set<string>>();
   for (const p of scope) {
+    if (p.known) continue;
     const set = byDeck.get(p.deck);
     if (set) set.add(p.id);
     else byDeck.set(p.deck, new Set([p.id]));
@@ -103,7 +104,9 @@ export const homeScreen: Screen = async (root) => {
 
   const q = todayQueue(phrases, cards);
   const ready = q.due.length + q.fresh.length > 0;
-  const wait = nextDueIn(cards);
+  const known = new Set(phrases.filter((p) => p.known).map((p) => p.id));
+  const wait = nextDueIn(cards.filter((c) => !known.has(c.phraseId)));
+  const canMore = !empty && !ready && todayQueue(phrases, cards, true).due.length > 0;
 
   const note = empty
     ? 'Здесь пока темно. Каждая фраза станет звездой.'
@@ -132,7 +135,7 @@ export const homeScreen: Screen = async (root) => {
         </button>
         <p class="orb-note">${esc(note)}</p>
         ${empty ? '<button class="linkish" id="one">Или одну фразу</button>' : ''}
-        ${!empty && !ready ? '<button class="linkish" id="more">Повторить ещё</button>' : ''}
+        ${canMore ? '<button class="linkish" id="more">Повторить ещё</button>' : ''}
       </div>
       <aside class="peek" id="peek" hidden aria-live="polite"></aside>
     </div>`;

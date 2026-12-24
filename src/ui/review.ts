@@ -1,4 +1,4 @@
-import { listCards, listPhrases, saveCards } from '../db/repo';
+import { listCards, listPhrases, saveCards, updatePhrase } from '../db/repo';
 import { t } from '../i18n';
 import { addReviewDay } from './skyModel';
 import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
@@ -76,9 +76,11 @@ export const reviewScreen: Screen = async (root) => {
       </div>
       <div class="grades">
         ${GRADES.map((g) => `<button class="grade ${g}" data-g="${g}">${GRADE_LABEL[g]}<small>${iv[g]}</small></button>`).join('')}
-      </div>`;
+      </div>
+      <p class="center"><button class="linkish" id="known">Я это уже знаю</button></p>`;
     $(root, '#exit').addEventListener('click', exit);
     const noteB = $(root, '#note-back');
+    $(root, '#known').addEventListener('click', () => void markKnown(p));
     $(root, '#say-front').addEventListener('click', () => void speakSide(c, 'front', noteB));
     $(root, '#say-back').addEventListener('click', () => void speakSide(c, 'back', noteB));
     root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) =>
@@ -110,6 +112,20 @@ export const reviewScreen: Screen = async (root) => {
     } catch {
       toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
     }
+    showCard();
+  }
+
+  /** Фраза больше не приходит на повторение (в обе стороны), но остаётся в колоде вместе с прогрессом. */
+  async function markKnown(p: Phrase): Promise<void> {
+    stopAll();
+    try {
+      await updatePhrase({ ...p, known: true });
+    } catch {
+      toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
+      return;
+    }
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].phraseId === p.id) queue.splice(i, 1);
+    toast('Больше не покажу. Вернуть можно в самой фразе.');
     showCard();
   }
 

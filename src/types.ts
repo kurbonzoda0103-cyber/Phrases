@@ -9,6 +9,7 @@ export interface Phrase {
   example: string;
   deck: string;
   createdAt: number;
+  known?: boolean; // «я это уже знаю»: в повторение не попадает, но остаётся в колоде
 }
 
 /** Состояние карточки FSRS в виде простых чисел (даты — миллисекунды), чтобы хранить и копировать. */

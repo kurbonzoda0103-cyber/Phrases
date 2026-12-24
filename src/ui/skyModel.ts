@@ -105,7 +105,7 @@ export function buildSky(phrases: Phrase[], cards: CardRec[], now = new Date()):
   }
   const stars: Star[] = phrases.map((p) => {
     const cs = byPhrase.get(p.id) ?? [];
-    const level = phraseLevel(cs);
+    const level = p.known ? 1 : phraseLevel(cs); // «уже знаю» — самая яркая звезда
     const pos = starPosition(p.id);
     return {
       id: p.id,
@@ -113,7 +113,7 @@ export function buildSky(phrases: Phrase[], cards: CardRec[], now = new Date()):
       x: pos.x,
       y: pos.y,
       level,
-      due: cs.some((c) => isDue(c, now)),
+      due: !p.known && cs.some((c) => isDue(c, now)),
       r: 1.1 + level * 2.1,
       phase: (hashStr(p.id + 'ph') % 6283) / 1000,
     };
