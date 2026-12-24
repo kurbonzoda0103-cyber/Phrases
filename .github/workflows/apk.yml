@@ -28,6 +28,8 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: env.SKIP != '1'
+        with:
+          fetch-depth: 0 # номер версии считается по истории
       - uses: actions/setup-node@v4
         if: env.SKIP != '1'
         with:
@@ -49,7 +51,7 @@ jobs:
           npx cap add android
           npx cap sync android
           # номер версии растёт с каждой сборкой — иначе Android не обновит приложение поверх старого
-          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.$(git rev-list --count HEAD)\"/" android/app/build.gradle
           # системный синтезатор речи: наш плагин и запись о нём в манифесте
           PKG=android/app/src/main/java/app/phrases/learn
           test -f "$PKG/MainActivity.java"
@@ -105,4 +107,4 @@ jobs:
           gh release delete apk-latest --cleanup-tag -y || true
           gh release create apk-latest phrases.apk \
             --title "Echo для Android" \
-            --notes "Последняя сборка APK (версия 1.${{ github.run_number }}). Ссылка постоянная: она всегда ведёт на свежую версию. Личных данных здесь нет."
+            --notes "Последняя сборка APK (версия 1.$(git rev-list --count HEAD)). Ссылка постоянная: она всегда ведёт на свежую версию. Личных данных здесь нет."
