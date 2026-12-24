@@ -44,13 +44,20 @@ export function takeExtra(): boolean {
   return v;
 }
 
+/** Фразы колоды, выбранной для повторения; «Все колоды» (или колоды больше нет) — все фразы. */
+export function inScope(phrases: Phrase[]): Phrase[] {
+  const { deck } = getSettings();
+  const own = deck ? phrases.filter((p) => p.deck === deck) : [];
+  return own.length ? own : phrases;
+}
+
 /**
  * Очередь на сегодня. Каждая колода считается отдельно по одним и тем же правилам и со своими дневными лимитами;
  * режим «Все колоды» — просто сумма очередей всех колод, поэтому колоды ведут себя одинаково.
  */
 export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): Queue {
   const s = getSettings();
-  const scope = s.deck && phrases.some((p) => p.deck === s.deck) ? phrases.filter((p) => p.deck === s.deck) : phrases;
+  const scope = inScope(phrases);
   const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
   const byDeck = new Map<string, Set<string>>();
   for (const p of scope) {
@@ -119,8 +126,9 @@ export const homeScreen: Screen = async (root) => {
 
   const q = todayQueue(phrases, cards);
   const ready = q.due.length + q.fresh.length > 0;
-  const known = new Set(phrases.filter((p) => p.known).map((p) => p.id));
-  const wait = nextDueIn(cards.filter((c) => !known.has(c.phraseId)));
+  const shown = inScope(phrases); // на небе — звёзды той же колоды, что и в повторении
+  const active = new Set(shown.filter((p) => !p.known).map((p) => p.id));
+  const wait = nextDueIn(cards.filter((c) => active.has(c.phraseId)));
   const canMore = !empty && !ready && todayQueue(phrases, cards, true).due.length > 0;
 
   const note = empty
@@ -158,7 +166,7 @@ export const homeScreen: Screen = async (root) => {
   const byId = new Map<string, Phrase>(phrases.map((p) => [p.id, p]));
   const peek = $(root, '#peek');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stop = mountSky($<HTMLCanvasElement>(root, '.sky'), buildSky(phrases, cards), {
+  const stop = mountSky($<HTMLCanvasElement>(root, '.sky'), buildSky(shown, cards), {
     reduced,
     onPick: (star) => {
       const p = star ? byId.get(star.id) : null;
