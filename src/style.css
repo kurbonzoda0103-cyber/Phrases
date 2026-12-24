@@ -112,6 +112,8 @@ nav#nav a.active .ni { color: var(--accent); filter: drop-shadow(0 0 6px rgba(25
 .flash .text.dim { font-size: 24px; color: var(--muted); }
 .flash .example { color: var(--muted); font-family: var(--serif); font-style: italic; }
 .flash hr { border: 0; border-top: 1px solid var(--border); margin: 20px 40px; }
+.marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; }
+.marks [aria-pressed='true'] { color: var(--accent); text-decoration: none; }
 .note { color: var(--warn); font-size: 14px; min-height: 0; }
 .grades { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grade { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 72px; margin: 0; }

@@ -78,6 +78,21 @@ export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): 
   return out;
 }
 
+export const HARD_LIMIT = 20;
+
+/**
+ * Занятие «Трудные»: помеченные ⚡ фразы из всех колод, не глядя на сроки, до 20 карточек за раз.
+ * Первыми идут те, что дольше не повторялись, — так за несколько занятий проходит весь список.
+ */
+export function hardQueue(phrases: Phrase[], cards: CardRec[]): CardRec[] {
+  const ids = new Set(phrases.filter((p) => p.hard && !p.known).map((p) => p.id));
+  const dirs = directionsOf(getSettings().direction);
+  return cards
+    .filter((c) => ids.has(c.phraseId) && dirs.includes(c.dir))
+    .sort((a, b) => (a.fsrs.last_review ?? 0) - (b.fsrs.last_review ?? 0))
+    .slice(0, HARD_LIMIT);
+}
+
 const HINT_KEY = 'phrases.skyHint';
 const HINT_TIMES = 3;
 

@@ -1,6 +1,7 @@
-import { deleteAudio, deleteDecks, deletePhrase, deletePhrases, getAudio, addPhrases, listPhrases, saveAudio, updatePhrase } from '../db/repo';
+import { deleteAudio, deleteDecks, deletePhrase, deletePhrases, getAudio, addPhrases, listCards, listPhrases, saveAudio, updatePhrase } from '../db/repo';
 import { t } from '../i18n';
-import { playSide, stopAll } from '../speech/player';
+import { playSide, stopAll, unlockAudio } from '../speech/player';
+import { hardQueue } from './home';
 import { DEFAULT_DECK, type Lang, type Phrase } from '../types';
 import { $, bindDeckPicker, deckPickerHtml, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 
@@ -132,6 +133,7 @@ function selectMode(root: HTMLElement, o: {
 
 const MAX_SHOWN = 300;
 const ALL = '_all';
+const HARD = '_hard'; // не колода, а список всех фраз с пометкой ⚡
 
 function phraseItems(list: Phrase[]): string {
   return (
@@ -139,7 +141,7 @@ function phraseItems(list: Phrase[]): string {
       .slice(0, MAX_SHOWN)
       .map(
         (p) =>
-          `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}${p.known ? ' ✓ ' + t('уже знаю') : ''}</small></button>`,
+          `<button class="item" data-id="${esc(p.id)}"><b>${esc(p.en)}</b><span>${esc(p.ru)}</span><small>${esc(p.deck)}${p.hard ? ' ⚡' : ''}${p.known ? ' ✓ ' + t('уже знаю') : ''}</small></button>`,
       )
       .join('') + (list.length > MAX_SHOWN ? `<p class="muted center">${t('Показаны первые {n}. Уточните поиск.', { n: MAX_SHOWN })}</p>` : '')
   );
@@ -156,6 +158,7 @@ export const phrasesScreen: Screen = async (root) => {
   const phrases = await listPhrases();
   const counts = new Map<string, number>();
   for (const p of phrases) counts.set(p.deck, (counts.get(p.deck) ?? 0) + 1);
+  const hardCount = phrases.filter((p) => p.hard).length;
   const decks = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'ru'));
   root.innerHTML = `
     <h1>Фразы</h1>
@@ -166,6 +169,7 @@ export const phrasesScreen: Screen = async (root) => {
     <input type="search" id="q" placeholder="Поиск по фразам…" autocomplete="off">
     <div id="decks" class="decks">
       <button class="item deck" data-deck="${ALL}"><b>${t('Все колоды')}</b><small>${phrases.length}</small></button>
+      ${hardCount ? `<button class="item deck" data-deck="${HARD}"><b>⚡ ${t('Трудные')}</b><small>${hardCount}</small></button>` : ''}
       ${decks
         .map(
           (d) =>
@@ -183,7 +187,7 @@ export const phrasesScreen: Screen = async (root) => {
   let leaveSelect = (): void => {};
   if (decks.length) {
     leaveSelect = selectMode(root, {
-      items: () => [...root.querySelectorAll<HTMLElement>('.deck[data-deck]:not([data-deck="' + ALL + '"])')],
+      items: () => [...root.querySelectorAll<HTMLElement>(`.deck[data-deck]:not([data-deck="${ALL}"]):not([data-deck="${HARD}"])`)],
       key: (el) => decodeURIComponent(el.dataset.deck!),
       askText: (n) => t('Удалить колод: {n} — вместе со всеми их фразами, прогрессом и звуком? Это нельзя отменить.', { n }),
       onDelete: async (names) => {
@@ -216,14 +220,21 @@ export const phrasesScreen: Screen = async (root) => {
 /** Фразы одной колоды (или всех). Открывается нажатием на колоду. */
 export const deckScreen: Screen = async (root, param) => {
   const isAll = !param || param === ALL;
+  const isHard = param === HARD;
   const phrases = (await listPhrases())
-    .filter((p) => isAll || p.deck === param)
+    .filter((p) => (isHard ? p.hard : isAll || p.deck === param))
     .sort((a, b) => b.createdAt - a.createdAt);
+  const canReview = isHard && hardQueue(phrases, await listCards()).length > 0;
   root.innerHTML = `
     <div class="topbar"><button class="small" id="back">← Колоды</button></div>
-    <h1>${isAll ? t('Все колоды') : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
+    <h1>${isAll ? t('Все колоды') : isHard ? '⚡ ' + t('Трудные') : esc(param!)} <span class="muted">(${phrases.length})</span></h1>
+    ${canReview ? '<button class="primary" id="go-hard">Повторить трудные</button>' : ''}
     <div id="list">${phrases.length ? phraseItems(phrases) : '<p class="muted center">В этой колоде пока нет фраз.</p>'}</div>`;
   $(root, '#back').addEventListener('click', () => go('#/phrases'));
+  root.querySelector('#go-hard')?.addEventListener('click', () => {
+    unlockAudio(); // звук разрешается только внутри нажатия
+    go('#/review/hard');
+  });
   bindItems($(root, '#list'));
   if (!phrases.length) return;
   const leave = selectMode(root, {
@@ -268,6 +279,7 @@ export const editScreen: Screen = async (root, param) => {
       <label>Русский <input id="ru" value="${esc(p.ru)}" autocomplete="off"></label>
       <label>Пример (необязательно) <input id="example" value="${esc(p.example)}" autocomplete="off"></label>
       ${deckPickerHtml(decks, p.deck)}
+      <label class="check"><input type="checkbox" id="hard" ${p.hard ? 'checked' : ''}> ⚡ Трудная фраза</label>
       ${isNewPhrase ? '' : `<label class="check"><input type="checkbox" id="known" ${p.known ? 'checked' : ''}> Я это уже знаю, не повторять</label>`}
     </div>
     <div class="card">
@@ -340,8 +352,11 @@ export const editScreen: Screen = async (root, param) => {
       return;
     }
     const data = { en, ru, example: field('example').value, deck: pickedDeck() };
-    const id = existing ? existing.id : (await addPhrases([data]))[0].id;
-    if (existing) await updatePhrase({ ...existing, ...data, known: field('known').checked });
+    const hard = field('hard').checked;
+    const saved = existing ?? (await addPhrases([data]))[0];
+    const id = saved.id;
+    if (existing) await updatePhrase({ ...existing, ...data, hard, known: field('known').checked });
+    else if (hard) await updatePhrase({ ...saved, hard });
     for (const l of ['en', 'ru'] as Lang[]) {
       const pd = pending[l];
       if (pd === 'remove') await deleteAudio(id, l);

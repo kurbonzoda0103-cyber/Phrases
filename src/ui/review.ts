@@ -5,16 +5,17 @@ import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '.
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
-import { bumpDeckToday, takeExtra, todayQueue } from './home';
+import { bumpDeckToday, hardQueue, takeExtra, todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
 
-export const reviewScreen: Screen = async (root) => {
+export const reviewScreen: Screen = async (root, param) => {
+  const hardOnly = param === 'hard'; // занятие только по трудным фразам
   const [phrases, cards] = await Promise.all([listPhrases(), listCards()]);
   const byId = new Map<string, Phrase>(phrases.map((p) => [p.id, p]));
   const q = todayQueue(phrases, cards, takeExtra());
-  const queue: CardRec[] = [...q.due, ...q.fresh];
+  const queue: CardRec[] = hardOnly ? hardQueue(phrases, cards) : [...q.due, ...q.fresh];
   const total = queue.length;
   let done = 0;
   let alive = true;
@@ -77,7 +78,27 @@ export const reviewScreen: Screen = async (root) => {
       <div class="grades">
         ${GRADES.map((g) => `<button class="grade ${g}" data-g="${g}">${GRADE_LABEL[g]}<small>${iv[g]}</small></button>`).join('')}
       </div>
-      <p class="center"><button class="linkish" id="known">Я это уже знаю</button></p>`;
+      <div class="marks">
+        <button class="linkish" id="hard" aria-pressed="false"></button>
+        <button class="linkish" id="known">Я это уже знаю</button>
+      </div>`;
+    const hardBtn = $(root, '#hard');
+    const paintHard = (): void => {
+      hardBtn.textContent = p.hard ? '⚡ Трудная' : '⚡ Пометить трудной';
+      hardBtn.setAttribute('aria-pressed', String(!!p.hard));
+    };
+    paintHard();
+    hardBtn.addEventListener('click', async () => {
+      p.hard = !p.hard;
+      paintHard();
+      try {
+        await updatePhrase(p);
+      } catch {
+        p.hard = !p.hard;
+        paintHard();
+        toast('Не удалось сохранить. Проверьте место на телефоне.');
+      }
+    });
     $(root, '#exit').addEventListener('click', exit);
     const noteB = $(root, '#note-back');
     $(root, '#known').addEventListener('click', () => void markKnown(p));
@@ -103,10 +124,11 @@ export const reviewScreen: Screen = async (root) => {
       const st = cur.newToday;
       const count = (st.date === todayKey() ? st.count : 0) + (wasNew ? 1 : 0);
       const rv = cur.reviewsToday;
+      const extra = hardOnly && !wasNew; // повторение трудных не расходует дневной лимит
       await patchSettings({
         newToday: wasNew ? { date: todayKey(), count } : st,
-        reviewsToday: wasNew ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
-        deckToday: bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew),
+        reviewsToday: wasNew || extra ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
+        deckToday: extra ? cur.deckToday : bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew),
         reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
       });
     } catch {
@@ -141,7 +163,7 @@ export const reviewScreen: Screen = async (root) => {
   }
 
   function exit(): void {
-    go('#/');
+    go(hardOnly ? '#/deck/_hard' : '#/');
   }
 
   showCard();
