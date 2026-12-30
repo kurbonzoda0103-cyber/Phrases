@@ -51,6 +51,7 @@ const EN: Record<string, string> = {
   'Отдых': 'Rest',
   'Повторить ещё': 'Review more',
   'Я это уже знаю': 'I already know this',
+  '↶ Отменить оценку': '↶ Undo grade',
   'Я это уже знаю, не повторять': 'I already know this, do not review',
   'Больше не покажу. Вернуть можно в самой фразе.': 'Will not show it again. You can bring it back on the phrase screen.',
   'уже знаю': 'known',
@@ -198,6 +199,11 @@ const EN: Record<string, string> = {
   'Папка не выбрана.': 'No folder chosen.',
   'Выбор папки недоступен': 'Folder selection is not available',
   'В папке нет сохранённых данных': 'There is no saved data in the folder',
+  'Файл с данными в папке не читается.': 'The data file in the folder cannot be read.',
+  'Файл с данными в этой папке не читается, но есть прошлая копия: {n} {w}.\n\nОК — загрузить её в приложение (текущие данные в приложении будут заменены).\nОтмена — оставить то, что сейчас в приложении, и записать это в папку.':
+    'The data file in this folder cannot be read, but there is an earlier copy: {n} {w}.\n\nOK — load it into the app (current data in the app will be replaced).\nCancel — keep what is in the app now and write it to the folder.',
+  'Файл с данными в этой папке не читается, и прошлой копии нет.\n\nОК — записать поверх него то, что сейчас в приложении.\nОтмена — ничего не трогать и выбрать другую папку.':
+    'The data file in this folder cannot be read, and there is no earlier copy.\n\nOK — write what is in the app now over it.\nCancel — leave everything as is and choose another folder.',
   // выбор папки
   'Где хранить': 'Where to keep',
   'ваши фразы?': 'your phrases?',

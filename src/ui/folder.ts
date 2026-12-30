@@ -1,7 +1,9 @@
 // Экран выбора папки: при первом запуске в APK и если доступ к папке потерян.
 import {
+  cancelChoice,
   chooseFolder,
   getFolder,
+  getMeta,
   inspectFolder,
   loadFromFolder,
   saveToFolder,
@@ -18,28 +20,48 @@ function plural(n: number): string {
 
 /**
  * Выбор папки и первичная синхронизация. Вызывает `onDone`, когда папка выбрана и данные согласованы.
- * Если в папке уже есть данные, спрашивает, что с ними делать.
+ * Если в папке уже есть данные или файл в ней не читается, спрашивает, что делать: молча ничего не затирает.
  */
 export async function pickFolderFlow(): Promise<boolean> {
+  const before = getMeta();
   try {
     await chooseFolder();
   } catch (e) {
     if (e instanceof Error && /cancel/i.test(e.message)) return false;
     throw e;
   }
+  try {
+    if (await settle()) return true;
+  } catch (e) {
+    cancelChoice(before);
+    throw e;
+  }
+  cancelChoice(before);
+  return false;
+}
+
+/** Согласовать данные приложения и выбранной папки. false — пользователь решил эту папку не трогать. */
+async function settle(): Promise<boolean> {
   const found = await inspectFolder();
-  if (found && found.phrases > 0) {
+  if (found.file && found.phrases > 0) {
     const load = confirm(
       t(
-        'В этой папке уже есть сохранённые данные: {n} {w}.\n\nОК — загрузить их в приложение (текущие данные в приложении будут заменены).\nОтмена — оставить то, что сейчас в приложении, и записать это в папку поверх старого файла.',
+        found.damaged
+          ? 'Файл с данными в этой папке не читается, но есть прошлая копия: {n} {w}.\n\nОК — загрузить её в приложение (текущие данные в приложении будут заменены).\nОтмена — оставить то, что сейчас в приложении, и записать это в папку.'
+          : 'В этой папке уже есть сохранённые данные: {n} {w}.\n\nОК — загрузить их в приложение (текущие данные в приложении будут заменены).\nОтмена — оставить то, что сейчас в приложении, и записать это в папку поверх старого файла.',
         { n: found.phrases, w: t(plural(found.phrases)) },
       ),
     );
     if (load) {
-      await loadFromFolder();
+      await loadFromFolder(found.file);
       await initSettings();
       return true;
     }
+  } else if (found.damaged) {
+    const overwrite = confirm(
+      t('Файл с данными в этой папке не читается, и прошлой копии нет.\n\nОК — записать поверх него то, что сейчас в приложении.\nОтмена — ничего не трогать и выбрать другую папку.'),
+    );
+    if (!overwrite) return false;
   }
   await saveToFolder();
   return true;

@@ -71,6 +71,7 @@ async function render(): Promise<void> {
 }
 
 window.addEventListener('hashchange', () => void render());
+window.addEventListener('rerender', () => void render()); // экран просит показать себя заново
 // Язык сменили в настройках: подписи меню собираем заново (русские, автоперевод сделает остальное) и перерисовываем экран.
 window.addEventListener('langchange', () => {
   nav.innerHTML = NAV_HTML;

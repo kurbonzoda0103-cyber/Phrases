@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { addReviewDay } from './skyModel';
 import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
 import { playSide, stopAll } from '../speech/player';
-import type { CardRec, Lang, Phrase } from '../types';
+import type { CardRec, Lang, Phrase, Settings } from '../types';
 import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 import { bumpDeckToday, hardQueue, takeExtra, todayQueue } from './home';
 
@@ -19,6 +19,12 @@ export const reviewScreen: Screen = async (root, param) => {
   const total = queue.length;
   let done = 0;
   let alive = true;
+  let busy = false; // идёт сохранение: второе нажатие не считается
+  // Всё, что было до последней оценки, — чтобы её можно было отменить.
+  let last: { card: CardRec; queue: CardRec[]; counters: Partial<Settings> } | null = null;
+
+  const undoHtml = () => (last ? '<button class="small" id="undo">↶ Отменить оценку</button>' : '');
+  const bindUndo = () => root.querySelector('#undo')?.addEventListener('click', () => void undo());
 
   const sides = (c: CardRec) => {
     const p = byId.get(c.phraseId)!;
@@ -44,7 +50,7 @@ export const reviewScreen: Screen = async (root, param) => {
     const { front, frontLang } = sides(c);
     root.innerHTML = `
       <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
-        <span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
+        ${undoHtml()}<span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
       <div class="card flash">
         <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
         <div class="text">${esc(front)}</div>
@@ -53,6 +59,7 @@ export const reviewScreen: Screen = async (root, param) => {
       </div>
       <button class="primary" id="show">Показать</button>`;
     $(root, '#exit').addEventListener('click', exit);
+    bindUndo();
     $(root, '#say-front').addEventListener('click', () => void speakSide(c, 'front', $(root, '#note-front')));
     $(root, '#show').addEventListener('click', () => showAnswer(c));
     if (getSettings().autoSpeak) void speakSide(c, 'front', $(root, '#note-front'));
@@ -63,7 +70,7 @@ export const reviewScreen: Screen = async (root, param) => {
     const iv = previewIntervals(c.fsrs);
     root.innerHTML = `
       <div class="topbar"><button class="small" id="exit" aria-label="Выйти">✕</button>
-        <span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
+        ${undoHtml()}<span class="muted">${t('Осталось: {n}', { n: queue.length })}</span></div>
       <div class="card flash">
         <div class="lang">${frontLang === 'en' ? 'English' : 'Русский'}</div>
         <div class="text dim">${esc(front)}</div>
@@ -100,6 +107,7 @@ export const reviewScreen: Screen = async (root, param) => {
       }
     });
     $(root, '#exit').addEventListener('click', exit);
+    bindUndo();
     const noteB = $(root, '#note-back');
     $(root, '#known').addEventListener('click', () => void markKnown(p));
     $(root, '#say-front').addEventListener('click', () => void speakSide(c, 'front', noteB));
@@ -111,8 +119,11 @@ export const reviewScreen: Screen = async (root, param) => {
   }
 
   async function rate(c: CardRec, g: Grade): Promise<void> {
-    if (queue[0] !== c) return; // уже оценена (двойное нажатие)
+    if (busy || queue[0] !== c) return; // уже оценена (двойное нажатие)
+    busy = true;
     stopAll();
+    const { newToday, reviewsToday, deckToday, reviewDays } = getSettings();
+    last = { card: c, queue: [...queue], counters: { newToday, reviewsToday, deckToday, reviewDays } };
     const wasNew = isNew(c);
     const now = new Date();
     const updated: CardRec = { ...c, fsrs: review(c.fsrs, g, now) };
@@ -129,24 +140,51 @@ export const reviewScreen: Screen = async (root, param) => {
       await patchSettings({
         newToday: wasNew ? { date: todayKey(), count } : st,
         reviewsToday: wasNew || extra ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
-        deckToday: extra ? cur.deckToday : bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew),
+        deckToday: extra ? cur.deckToday : bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew, c.phraseId),
         reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
       });
     } catch {
       toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
     }
+    busy = false;
     showCard();
+  }
+
+  /** Отменить последнюю оценку: карточка, очередь и дневные счётчики возвращаются, ответ снова на экране. */
+  async function undo(): Promise<void> {
+    if (busy || !last) return;
+    busy = true;
+    stopAll();
+    const back = last;
+    try {
+      await saveCards([back.card]);
+      await patchSettings(back.counters);
+      last = null;
+      queue.splice(0, queue.length, ...back.queue);
+      done--;
+    } catch {
+      toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
+      return;
+    } finally {
+      busy = false;
+    }
+    if (alive) showAnswer(back.card);
   }
 
   /** Фраза больше не приходит на повторение (в обе стороны), но остаётся в колоде вместе с прогрессом. */
   async function markKnown(p: Phrase): Promise<void> {
+    if (busy) return;
+    busy = true;
     stopAll();
     try {
       await updatePhrase({ ...p, known: true });
     } catch {
       toast('Не удалось сохранить прогресс. Проверьте место на телефоне.');
       return;
+    } finally {
+      busy = false;
     }
+    last = null;
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].phraseId === p.id) queue.splice(i, 1);
     toast('Больше не покажу. Вернуть можно в самой фразе.');
     showCard();
@@ -159,8 +197,10 @@ export const reviewScreen: Screen = async (root, param) => {
         <h2>Небо стало ярче</h2>
         <p class="muted">${total ? t('Оценок за сессию: {n} (карточек: {m})', { n: done, m: total }) : t('Оценок за сессию: {n}', { n: done })}</p>
         <button class="primary" id="home">К небу</button>
+        ${undoHtml()}
       </div>`;
     $(root, '#home').addEventListener('click', () => go('#/'));
+    bindUndo();
   }
 
   function exit(): void {

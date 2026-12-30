@@ -1,7 +1,7 @@
 import { listCards, listPhrases } from '../db/repo';
 import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/scheduler';
 import { playSide, unlockAudio } from '../speech/player';
-import type { CardRec, DirectionSetting, Phrase, Settings } from '../types';
+import { DEFAULT_SETTINGS, type CardRec, type DeckToday, type DirectionSetting, type Phrase, type Settings } from '../types';
 import { t } from '../i18n';
 import { $, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
@@ -11,25 +11,27 @@ export function directionsOf(d: DirectionSetting): Array<'en-ru' | 'ru-en'> {
   return d === 'both' ? ['en-ru', 'ru-en'] : [d];
 }
 
-/** Дневной максимум повторений: свой или, по умолчанию, в 10 раз больше «новых в день». */
+/** Дневной максимум повторений: свой или, по умолчанию, в 10 раз больше «новых в день». Ноль новых повторения не отключает. */
 export function reviewsPerDay(): number {
   const s = getSettings();
-  return s.reviewsPerDay ?? s.newPerDay * 10;
+  return s.reviewsPerDay ?? (s.newPerDay || DEFAULT_SETTINGS.newPerDay) * 10;
 }
 
-/** Сколько новых (n) и повторений (r) уже сделано сегодня в колоде. */
-function usedToday(deck: string): { n: number; r: number } {
+/** Сколько новых фраз (n) и повторений (r) уже сделано сегодня в колоде. */
+function usedToday(deck: string): DeckToday {
   const d = getSettings().deckToday;
   return d.date === todayKey() ? (d.decks[deck] ?? { n: 0, r: 0 }) : { n: 0, r: 0 };
 }
 
-/** Записать оценку в дневной счётчик колоды (новая карточка или повторение). */
-export function bumpDeckToday(deck: string, wasNew: boolean): Settings['deckToday'] {
+/** Записать оценку в дневной счётчик колоды (новая карточка или повторение). Две стороны новой фразы — одна фраза. */
+export function bumpDeckToday(deck: string, wasNew: boolean, phraseId: string): Settings['deckToday'] {
   const k = todayKey();
   const cur = getSettings().deckToday;
   const decks = cur.date === k ? { ...cur.decks } : {};
   const u = decks[deck] ?? { n: 0, r: 0 };
-  decks[deck] = wasNew ? { n: u.n + 1, r: u.r } : { n: u.n, r: u.r + 1 };
+  const ids = u.ids ?? [];
+  if (!wasNew) decks[deck] = { ...u, r: u.r + 1 };
+  else if (!ids.includes(phraseId)) decks[deck] = { n: u.n + 1, r: u.r, ids: [...ids, phraseId] };
   return { date: k, decks };
 }
 
@@ -70,12 +72,14 @@ export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): 
   for (const [deck, ids] of byDeck) {
     const u = usedToday(deck);
     const revLeft = Math.max(0, reviewsPerDay() - u.r);
+    const doneToday = u.n * directionsOf(s.direction).length + u.r; // карточек: у новой фразы их одна или две
     const q = buildQueue(cards, created, {
       directions: directionsOf(s.direction),
       newLimit: Math.max(0, s.newPerDay - u.n),
+      startedToday: new Set(u.ids),
       reviewLimit: extra ? undefined : revLeft,
       reviewsPerDay: extra ? undefined : reviewsPerDay(),
-      aheadLimit: extra ? Math.max(10, s.newPerDay) : Math.min(Math.max(0, s.newPerDay - u.n - u.r), revLeft),
+      aheadLimit: extra ? Math.max(10, s.newPerDay) : Math.min(Math.max(0, s.newPerDay - doneToday), revLeft),
       phraseIds: ids,
     });
     out.due.push(...q.due);
@@ -131,15 +135,15 @@ export const homeScreen: Screen = async (root) => {
   const wait = nextDueIn(cards.filter((c) => active.has(c.phraseId)));
   const canMore = !empty && !ready && todayQueue(phrases, cards, true).due.length > 0;
 
+  const calmNote = (w: number | null): string =>
+    w !== null ? t('Небо спокойно. Следующая звезда загорится через {t}.', { t: formatInterval(w) }) : 'Небо спокойно.';
   const note = empty
     ? 'Здесь пока темно. Каждая фраза станет звездой.'
     : ready
       ? takeHint()
         ? 'Коснитесь звезды — она произнесёт свою фразу.'
         : ''
-      : wait !== null
-        ? t('Небо спокойно. Следующая звезда загорится через {t}.', { t: formatInterval(wait) })
-        : 'Небо спокойно.';
+      : calmNote(wait);
 
   const dots = lastDays(s.reviewDays)
     .map((d) => `<i class="${d.lit ? 'lit' : ''}${d.today ? ' today' : ''}"></i>`)
@@ -197,5 +201,20 @@ export const homeScreen: Screen = async (root) => {
     go('#/review');
   });
   root.querySelector('#one')?.addEventListener('click', () => go('#/phrase/new'));
-  return stop;
+
+  // Экран может быть открыт часами: наступил новый день или подошёл срок — показываем свежее состояние.
+  const stateOf = (x: Queue) => `${todayKey()}|${x.due.length}|${x.fresh.length}`;
+  const shownState = stateOf(q);
+  const refresh = (): void => {
+    if (document.visibilityState !== 'visible') return;
+    if (stateOf(todayQueue(phrases, cards)) !== shownState) window.dispatchEvent(new Event('rerender'));
+    else if (!ready && !empty) $(root, '.orb-note').textContent = calmNote(nextDueIn(cards.filter((c) => active.has(c.phraseId))));
+  };
+  const tick = window.setInterval(refresh, 30000);
+  document.addEventListener('visibilitychange', refresh);
+  return () => {
+    window.clearInterval(tick);
+    document.removeEventListener('visibilitychange', refresh);
+    stop();
+  };
 };

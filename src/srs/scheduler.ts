@@ -96,7 +96,8 @@ export function todayKey(now = new Date()): string {
 
 export interface QueueOptions {
   directions: Array<'en-ru' | 'ru-en'>;
-  newLimit: number; // сколько новых ещё можно сегодня
+  newLimit: number; // сколько новых фраз ещё можно начать сегодня (обе стороны фразы — это одна фраза)
+  startedToday?: Set<string>; // фразы, уже начатые сегодня: их вторая сторона лимит не расходует
   reviewLimit?: number; // сколько повторений ещё можно показать сегодня (по умолчанию без ограничения)
   reviewsPerDay?: number; // дневной максимум повторений: если накопилось столько же или больше — новые не добавляем
   aheadLimit?: number; // если на сегодня пусто — сколько карточек взять «наперёд» (ближайшие по сроку)
@@ -148,8 +149,13 @@ export function buildQueue(cards: CardRec[], phraseCreated: Map<string, number>,
         o.phraseDeck,
       );
   // Фразы, добавленные сегодня, доступны сегодня всегда — даже если дневной лимит новых уже выбран.
+  const allowed = new Set<string>();
+  for (const { phraseId } of newCards) {
+    if (allowed.size >= o.newLimit) break;
+    if (!o.startedToday?.has(phraseId)) allowed.add(phraseId);
+  }
   const fresh = newCards.filter(
-    (c, i) => i < Math.max(0, o.newLimit) || (phraseCreated.get(c.phraseId) ?? 0) >= startOfToday,
+    ({ phraseId: id }) => allowed.has(id) || o.startedToday?.has(id) || (phraseCreated.get(id) ?? 0) >= startOfToday,
   );
   for (let i = fresh.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));

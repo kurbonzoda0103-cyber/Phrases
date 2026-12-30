@@ -18,7 +18,7 @@ export function nativeFolderBackend(): FolderBackend {
     check: (uri) => P.check({ uri }),
     read: async (uri, name) => {
       const r = await P.readFile({ uri, name });
-      return r.exists && r.data ? r.data : null;
+      return r.exists ? (r.data ?? '') : null; // пустой файл — это оборванная запись, а не «файла нет»
     },
     write: (uri, name, data) => P.writeFile({ uri, name, data }),
   };

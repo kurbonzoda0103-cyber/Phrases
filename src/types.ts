@@ -48,6 +48,13 @@ export interface VoiceSetting {
   rate: number;
 }
 
+/** Что сделано в колоде за день. */
+export interface DeckToday {
+  n: number; // начато новых фраз
+  r: number; // повторений (карточек)
+  ids?: string[]; // какие фразы начаты: вторая сторона той же фразы новой уже не считается
+}
+
 export interface Settings {
   autoSpeak: boolean;
   newPerDay: number;
@@ -61,7 +68,7 @@ export interface Settings {
   reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране
   newToday: { date: string; count: number };
   reviewsToday: { date: string; count: number }; // сколько повторений уже сделано сегодня
-  deckToday: { date: string; decks: Record<string, { n: number; r: number }> }; // то же по каждой колоде: лимиты у всех колод одинаковые и свои
+  deckToday: { date: string; decks: Record<string, DeckToday> }; // то же по каждой колоде: лимиты у всех колод одинаковые и свои
 }
 
 export const DEFAULT_SETTINGS: Settings = {

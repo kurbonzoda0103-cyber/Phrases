@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDb } from '../src/db/db';
 import { addPhrases, getAudio, listCards, listPhrases, saveAudio, saveCards } from '../src/db/repo';
 import { review } from '../src/srs/scheduler';
 import {
   DATA_FILE,
+  PREV_FILE,
   chooseFolder,
   configureFolderStore,
   flush,
@@ -18,6 +19,7 @@ import {
   startupSync,
   type FolderBackend,
 } from '../src/storage/folderStore';
+import { pickFolderFlow } from '../src/ui/folder';
 
 /** «Папка на телефоне» в памяти. */
 function fakeFolder(opts: { access?: boolean } = {}) {
@@ -61,7 +63,7 @@ describe('хранение данных в папке', () => {
     configureFolderStore(f.backend, memoryMeta());
     await addPhrases([{ en: 'Hello', ru: 'Привет', deck: 'Тест' }]);
     await chooseFolder();
-    expect(await inspectFolder()).toBeNull(); // в новой папке пусто
+    expect(await inspectFolder()).toEqual({ phrases: 0, file: null, damaged: false }); // в новой папке пусто
     await saveToFolder();
     const saved = JSON.parse(f.files.get(DATA_FILE)!);
     expect(saved.phrases).toHaveLength(1);
@@ -107,7 +109,7 @@ describe('хранение данных в папке', () => {
     await saveAudio('чужая', 'en', new File([new Uint8Array([1, 2, 3])], 'a.mp3', { type: 'audio/mpeg' }));
 
     await chooseFolder();
-    expect(await inspectFolder()).toEqual({ phrases: 2 });
+    expect(await inspectFolder()).toEqual({ phrases: 2, file: DATA_FILE, damaged: false });
     await loadFromFolder();
 
     expect(await listPhrases()).toHaveLength(2);
@@ -168,7 +170,7 @@ describe('хранение данных в папке', () => {
     await addPhrases([{ en: 'Safe', ru: 'Безопасно' }]);
     await chooseFolder();
     f.files.set(DATA_FILE, '{ это не json');
-    expect(await inspectFolder()).toBeNull();
+    expect(await inspectFolder()).toEqual({ phrases: 0, file: null, damaged: true });
     expect(await startupSync()).toBe('ready');
     expect(await listPhrases()).toHaveLength(1);
     expect(f.files.get(DATA_FILE)).toBe('{ это не json'); // чужой файл не трогаем
@@ -189,5 +191,123 @@ describe('хранение данных в папке', () => {
     configureFolderStore(fakeFolder().backend, memoryMeta());
     markDirty();
     expect(getMeta().dirty).toBe(false);
+  });
+});
+
+describe('защита файла в папке', () => {
+  const inFile = (f: ReturnType<typeof fakeFolder>, name = DATA_FILE) =>
+    JSON.parse(f.files.get(name)!).phrases.map((p: any) => p.en);
+  const BROKEN = '{"format":"phrases-ba';
+
+  beforeEach(() => vi.stubGlobal('document', { documentElement: { dataset: {} }, addEventListener() {} }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('изменение во время записи файла тоже попадает в папку', async () => {
+    const f = fakeFolder();
+    let release = () => {};
+    let slow = false;
+    configureFolderStore(
+      {
+        ...f.backend,
+        write: async (u, n, d) => {
+          if (slow) await new Promise<void>((r) => (release = r));
+          await f.backend.write(u, n, d);
+        },
+      },
+      memoryMeta(),
+    );
+    await chooseFolder();
+    await saveToFolder();
+    await addPhrases([{ en: 'One', ru: 'Один' }]);
+    slow = true;
+    const first = flush();
+    await new Promise((r) => setTimeout(r, 50)); // файл с «One» уже записывается
+    await addPhrases([{ en: 'Two', ru: 'Два' }]);
+    slow = false;
+    release();
+    await first;
+    expect(inFile(f)).toEqual(['One']);
+    expect(getMeta().dirty).toBe(true); // раньше здесь было false, и «Two» оставалось только в приложении
+    await vi.waitFor(() => expect(inFile(f).sort()).toEqual(['One', 'Two']), 3000);
+    expect(getMeta().dirty).toBe(false);
+  });
+
+  it('прошлая копия: раз в день, до первой записи; повреждённый файл её не заменяет', async () => {
+    const f = fakeFolder();
+    const meta = memoryMeta();
+    configureFolderStore(f.backend, meta);
+    await chooseFolder();
+    await addPhrases([{ en: 'One', ru: 'Один' }]);
+    await saveToFolder();
+    expect(f.files.has(PREV_FILE)).toBe(false); // сохранять было нечего
+    await addPhrases([{ en: 'Two', ru: 'Два' }]);
+    await saveToFolder();
+    expect(inFile(f, PREV_FILE)).toEqual(['One']);
+    await addPhrases([{ en: 'Three', ru: 'Три' }]);
+    await saveToFolder();
+    expect(inFile(f, PREV_FILE)).toEqual(['One']); // в тот же день копия не меняется
+
+    meta.set({ ...meta.get(), prevDay: '2020-01-01' }); // наступил другой день
+    f.files.set(DATA_FILE, BROKEN);
+    await saveToFolder();
+    expect(inFile(f, PREV_FILE)).toEqual(['One']);
+    await saveToFolder();
+    expect(inFile(f, PREV_FILE)).toHaveLength(3);
+  });
+
+  async function reinstalled(files: Record<string, string>) {
+    await freshApp();
+    const f = fakeFolder();
+    for (const [k, v] of Object.entries(files)) f.files.set(k, v);
+    configureFolderStore(f.backend, memoryMeta());
+    return f;
+  }
+  async function goodFile(): Promise<string> {
+    const f = fakeFolder();
+    configureFolderStore(f.backend, memoryMeta());
+    await addPhrases([{ en: 'Saved', ru: 'Сохранено' }]);
+    await chooseFolder();
+    await saveToFolder();
+    return f.files.get(DATA_FILE)!;
+  }
+
+  it.each([BROKEN, ''])('повреждённый файл без копии (%j) не затирается без согласия', async (bad) => {
+    const f = await reinstalled({ [DATA_FILE]: bad });
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    expect(await pickFolderFlow()).toBe(false);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(f.files.get(DATA_FILE)).toBe(bad);
+    expect(getMeta().folder).toBeNull(); // папка осталась невыбранной
+    ask.mockReturnValue(true);
+    expect(await pickFolderFlow()).toBe(true);
+    expect(inFile(f)).toEqual([]);
+  });
+
+  it('повреждённый файл: фразы восстанавливаются из прошлой копии', async () => {
+    const good = await goodFile();
+    const f = await reinstalled({ [DATA_FILE]: BROKEN, [PREV_FILE]: good });
+    vi.stubGlobal('confirm', () => true);
+    expect(await pickFolderFlow()).toBe(true);
+    expect((await listPhrases()).map((p) => p.en)).toEqual(['Saved']);
+    expect(inFile(f)).toEqual(['Saved']);
+  });
+
+  it('при запуске с пустым приложением берётся прошлая копия', async () => {
+    const good = await goodFile();
+    const f = await reinstalled({ [PREV_FILE]: good });
+    await chooseFolder();
+    expect(await startupSync()).toBe('ready');
+    expect((await listPhrases()).map((p) => p.en)).toEqual(['Saved']);
+    expect(inFile(f)).toEqual(['Saved']);
+  });
+
+  it('пока не решили, что делать с новой папкой, в неё ничего не пишется', async () => {
+    const good = await goodFile();
+    const f = await reinstalled({ [DATA_FILE]: good });
+    await chooseFolder();
+    await addPhrases([{ en: 'Local', ru: 'Тут' }]);
+    await flush();
+    expect(inFile(f)).toEqual(['Saved']);
   });
 });
