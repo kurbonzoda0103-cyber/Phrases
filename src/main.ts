@@ -2,9 +2,9 @@ import '@fontsource/manrope/cyrillic-400.css';
 import '@fontsource/manrope/cyrillic-600.css';
 import '@fontsource/manrope/latin-400.css';
 import '@fontsource/manrope/latin-600.css';
-import '@fontsource/spectral/cyrillic-300-italic.css';
+import '@fontsource/spectral/cyrillic-400.css';
 import '@fontsource/spectral/cyrillic-400-italic.css';
-import '@fontsource/spectral/latin-300-italic.css';
+import '@fontsource/spectral/latin-400.css';
 import '@fontsource/spectral/latin-400-italic.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
@@ -18,6 +18,7 @@ import { importScreen } from './ui/import';
 import { deckScreen, editScreen, phrasesScreen } from './ui/phrases';
 import { reviewScreen } from './ui/review';
 import { settingsScreen } from './ui/settings';
+import { watchSystemTheme } from './ui/theme';
 
 // Обновления приложения ставятся сами; данные лежат в IndexedDB и обновлением не затрагиваются.
 registerSW({ immediate: true });
@@ -37,6 +38,7 @@ const NAV_HTML = `
     <a href="#/phrases" data-nav="phrases"><i class="ni ni-list"></i><span>Фразы</span></a>
     <a href="#/settings" data-nav="settings"><i class="ni ni-gear"></i><span>Настройки</span></a>`;
 loadSavedLang();
+watchSystemTheme();
 const app = document.getElementById('app')!;
 app.innerHTML = `<main id="view"></main><nav id="nav">${NAV_HTML}</nav>`;
 startAutoTranslate();

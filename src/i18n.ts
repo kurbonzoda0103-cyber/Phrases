@@ -62,11 +62,11 @@ const EN: Record<string, string> = {
   'Повторить трудные': 'Review difficult phrases',
   'Не удалось сохранить. Проверьте место на телефоне.': 'Could not save. Check free space on the phone.',
   'Или одну фразу': 'Or a single phrase',
-  'Здесь пока темно. Каждая фраза станет звездой.': 'It is dark here for now. Every phrase will become a star.',
-  'Коснитесь звезды — она произнесёт свою фразу.': 'Tap a star and it will say its phrase.',
+  'Здесь пока пусто. Каждая фраза станет огоньком.': 'It is empty here for now. Every phrase will become a light.',
+  'Коснитесь огонька — он произнесёт свою фразу.': 'Tap a light and it will say its phrase.',
   'На сегодня достаточно: дневной лимит повторений выполнен.': 'Enough for today: the daily review limit is done.',
   'Небо спокойно.': 'The sky is calm.',
-  'Небо спокойно. Следующая звезда загорится через {t}.': 'The sky is calm. The next star lights up in {t}.',
+  'Небо спокойно. Следующий огонёк загорится через {t}.': 'The sky is calm. The next light comes on in {t}.',
   'Дни, когда вы занимались, за последнюю неделю': 'Days you practised in the last week',
   // повторение
   'Снова': 'Again',
@@ -149,6 +149,10 @@ const EN: Record<string, string> = {
   'такая фраза уже есть': 'this phrase already exists',
   // настройки
   'Озвучивать автоматически': 'Speak automatically',
+  'Тема': 'Theme',
+  'Как в системе': 'System',
+  'Светлая': 'Light',
+  'Тёмная': 'Dark',
   'Новых фраз в день': 'New phrases per day',
   'Повторений в день': 'Reviews per day',
   'Если накопится столько повторений, новые фразы не добавляются, пока вы их не разберёте.':

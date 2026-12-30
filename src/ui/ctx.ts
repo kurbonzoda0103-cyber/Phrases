@@ -2,13 +2,14 @@
 import { loadSettings, saveSettings } from '../db/repo';
 import { setLang, t } from '../i18n';
 import { DEFAULT_SETTINGS, type Settings } from '../types';
+import { applyTheme } from './theme';
 
 let settings: Settings = DEFAULT_SETTINGS;
 
 export async function initSettings(): Promise<Settings> {
   settings = await loadSettings();
   setLang(settings.lang);
-  applyTheme();
+  applyTheme(settings.theme);
   return settings;
 }
 
@@ -17,27 +18,14 @@ export const getSettings = (): Settings => settings;
 export async function patchSettings(p: Partial<Settings>): Promise<Settings> {
   settings = { ...settings, ...p };
   if (p.lang) setLang(p.lang);
-  applyTheme();
+  applyTheme(settings.theme);
   await saveSettings(settings);
   return settings;
 }
 
-export function applyTheme(): void {
-  // Приложение только в тёмной теме: выбор темы убран.
-  document.documentElement.dataset.theme = 'dark';
-  void syncSystemBars();
-}
-
-/** В APK: значки строки состояния и навигации должны быть читаемы на фоне выбранной темы. */
-async function syncSystemBars(): Promise<void> {
-  try {
-    const { Capacitor, SystemBars, SystemBarsStyle } = await import('@capacitor/core');
-    if (!Capacitor.isNativePlatform()) return;
-    await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
-  } catch {
-    /* в браузере и в старых WebView это не нужно */
-  }
-}
+/** Знак Echo: круг и его затихающие отражения. */
+export const ECHO_MARK =
+  '<svg class="echo" viewBox="0 0 64 40" aria-hidden="true"><circle cx="44" cy="20" r="18" opacity=".28"/><circle cx="32" cy="20" r="18" opacity=".5"/><circle cx="20" cy="20" r="18"/></svg>';
 
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

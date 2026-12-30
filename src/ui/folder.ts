@@ -9,7 +9,7 @@ import {
   saveToFolder,
 } from '../storage/folderStore';
 import { t } from '../i18n';
-import { initSettings, $, esc } from './ctx';
+import { ECHO_MARK, initSettings, $, esc } from './ctx';
 
 function plural(n: number): string {
   const m10 = n % 10, m100 = n % 100;
@@ -72,7 +72,7 @@ export function showFolderSetup(root: HTMLElement, reason: 'first' | 'lost'): Pr
     const prev = getFolder();
     root.innerHTML = `
       <section class="hero welcome rise">
-        <div class="sun" aria-hidden="true">✦</div>
+        ${ECHO_MARK}
         <h1 class="title">${reason === 'first' ? 'Где хранить<br>ваши фразы?' : 'Нужен доступ<br>к папке'}</h1>
         <p class="lead">${
           reason === 'first'

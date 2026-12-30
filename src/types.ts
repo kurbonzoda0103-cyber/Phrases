@@ -62,7 +62,7 @@ export interface Settings {
   direction: DirectionSetting;
   deck: string; // '' = все колоды
   lang: 'ru' | 'en'; // язык интерфейса
-  theme: 'auto' | 'light' | 'dark'; // больше не используется: приложение только в тёмной теме
+  theme: 'auto' | 'light' | 'dark'; // auto — как в системе
   voices: Record<Lang, VoiceSetting>;
   ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
   reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране

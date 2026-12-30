@@ -3,7 +3,7 @@ import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/schedul
 import { playSide, unlockAudio } from '../speech/player';
 import { DEFAULT_SETTINGS, type CardRec, type DeckToday, type DirectionSetting, type Phrase, type Settings } from '../types';
 import { t } from '../i18n';
-import { $, esc, getSettings, go, type Screen } from './ctx';
+import { $, ECHO_MARK, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
 import { buildSky, lastDays, nextDueIn } from './skyModel';
 
@@ -119,8 +119,8 @@ function takeHint(): boolean {
 }
 
 /**
- * Главный экран — ваше небо. Каждая фраза — звезда: чем лучше выучена, тем она ярче; те, что пора повторить,
- * горят тёплым светом; колоды складываются в созвездия. Коснитесь звезды — услышите фразу.
+ * Главный экран — ваше небо. Каждая фраза — огонёк: чем лучше выучена, тем он ярче; те, что пора повторить,
+ * горят тёплым светом; огоньки одной колоды соединены. Коснитесь огонька — услышите фразу.
  * Светящийся шар в центре начинает повторение.
  */
 export const homeScreen: Screen = async (root) => {
@@ -130,18 +130,18 @@ export const homeScreen: Screen = async (root) => {
 
   const q = todayQueue(phrases, cards);
   const ready = q.due.length + q.fresh.length > 0;
-  const shown = inScope(phrases); // на небе — звёзды той же колоды, что и в повторении
+  const shown = inScope(phrases); // на небе — огоньки той же колоды, что и в повторении
   const active = new Set(shown.filter((p) => !p.known).map((p) => p.id));
   const wait = nextDueIn(cards.filter((c) => active.has(c.phraseId)));
   const canMore = !empty && !ready && todayQueue(phrases, cards, true).due.length > 0;
 
   const calmNote = (w: number | null): string =>
-    w !== null ? t('Небо спокойно. Следующая звезда загорится через {t}.', { t: formatInterval(w) }) : 'Небо спокойно.';
+    w !== null ? t('Небо спокойно. Следующий огонёк загорится через {t}.', { t: formatInterval(w) }) : 'Небо спокойно.';
   const note = empty
-    ? 'Здесь пока темно. Каждая фраза станет звездой.'
+    ? 'Здесь пока пусто. Каждая фраза станет огоньком.'
     : ready
       ? takeHint()
-        ? 'Коснитесь звезды — она произнесёт свою фразу.'
+        ? 'Коснитесь огонька — он произнесёт свою фразу.'
         : ''
       : calmNote(wait);
 
@@ -153,7 +153,7 @@ export const homeScreen: Screen = async (root) => {
     <canvas class="sky" aria-hidden="true"></canvas>
     <div class="home-ui">
       <header class="home-top">
-        <span class="mark">Echo</span>
+        <span class="mark">${ECHO_MARK}Echo</span>
         ${empty ? '' : `<div class="days" role="img" aria-label="Дни, когда вы занимались, за последнюю неделю">${dots}</div>`}
       </header>
       <div class="home-mid">

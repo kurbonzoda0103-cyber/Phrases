@@ -13,10 +13,18 @@ import { $, esc, getSettings, patchSettings, toast, type Screen } from './ctx';
 const SAMPLE: Record<Lang, string> = { en: 'Hello! How are you today?', ru: 'Привет! Как у тебя дела?' };
 const NAME: Record<Lang, string> = { en: 'Английский', ru: 'Русский' };
 
+const THEMES: Array<[Settings['theme'], string]> = [['auto', 'Как в системе'], ['light', 'Светлая'], ['dark', 'Тёмная']];
+
 export const settingsScreen: Screen = (root) => {
   const s = getSettings();
   root.innerHTML = `
     <h1>Настройки</h1>
+    <div class="card">
+      <h2 id="theme-h">Тема</h2>
+      <div class="seg" role="group" aria-labelledby="theme-h">
+        ${THEMES.map(([v, name]) => `<button type="button" data-theme-pick="${v}" aria-pressed="${s.theme === v}">${name}</button>`).join('')}
+      </div>
+    </div>
     <div class="card">
       <label class="check"><input type="checkbox" id="auto" ${s.autoSpeak ? 'checked' : ''}> Озвучивать автоматически</label>
       <label>Язык интерфейса
@@ -68,6 +76,13 @@ export const settingsScreen: Screen = (root) => {
     </div>
     <p class="muted center version">${t('Версия {v}', { v: __APP_VERSION__ })}</p>`;
 
+  const themeBtns = root.querySelectorAll<HTMLElement>('[data-theme-pick]');
+  themeBtns.forEach((b) =>
+    b.addEventListener('click', () => {
+      themeBtns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      void patchSettings({ theme: b.dataset.themePick as Settings['theme'] });
+    }),
+  );
   $<HTMLSelectElement>(root, '#dir').value = s.direction;
   $<HTMLSelectElement>(root, '#lang').value = s.lang;
   $(root, '#lang').addEventListener('change', (e) => {

@@ -4,7 +4,7 @@ import { addReviewDay } from './skyModel';
 import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '../srs/scheduler';
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase, Settings } from '../types';
-import { $, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
+import { $, ECHO_MARK, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
 import { bumpDeckToday, hardQueue, takeExtra, todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
@@ -192,8 +192,8 @@ export const reviewScreen: Screen = async (root, param) => {
 
   function showDone(): void {
     root.innerHTML = `
-      <div class="card center">
-        <div class="big done-star" aria-hidden="true">✦</div>
+      <div class="done center rise">
+        ${ECHO_MARK}
         <h2>Небо стало ярче</h2>
         <p class="muted">${total ? t('Оценок за сессию: {n} (карточек: {m})', { n: done, m: total }) : t('Оценок за сессию: {n}', { n: done })}</p>
         <button class="primary" id="home">К небу</button>
