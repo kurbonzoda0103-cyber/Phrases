@@ -24,7 +24,7 @@ it('«уже знаю»: фразы нет ни в новых, ни в повт�
   const later = fresh.map((c) => ({ ...c, fsrs: review(c.fsrs, 'easy', new Date()) }));
   expect(new Set(todayQueue(ps, later, true).due.map((c) => c.phraseId))).toEqual(new Set(['b']));
   // отметку сняли — фраза снова приходит, прогресс прежний
-  expect(todayQueue([phrase('a')], due.filter((c) => c.phraseId === 'a')).due).toHaveLength(2);
+  expect(todayQueue([phrase('a')], due.filter((c) => c.phraseId === 'a')).due).toHaveLength(1);
 });
 
 it('отметка сохраняется в файле данных', () => {

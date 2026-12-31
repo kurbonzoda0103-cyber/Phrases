@@ -1,7 +1,7 @@
 import { listCards, listPhrases } from '../db/repo';
-import { buildQueue, formatInterval, todayKey, type Queue } from '../srs/scheduler';
+import { buildQueue, daysBetween, formatInterval, isDue, isNew, todayKey, type Queue } from '../srs/scheduler';
 import { playSide, unlockAudio } from '../speech/player';
-import { DEFAULT_SETTINGS, type CardRec, type DeckToday, type DirectionSetting, type Phrase, type Settings } from '../types';
+import { DEFAULT_SETTINGS, type CardRec, type DirectionSetting, type Phrase, type Settings } from '../types';
 import { t } from '../i18n';
 import { $, ECHO_MARK, esc, getSettings, go, type Screen } from './ctx';
 import { mountSky } from './sky';
@@ -11,28 +11,33 @@ export function directionsOf(d: DirectionSetting): Array<'en-ru' | 'ru-en'> {
   return d === 'both' ? ['en-ru', 'ru-en'] : [d];
 }
 
-/** Дневной максимум повторений: свой или, по умолчанию, в 10 раз больше «новых в день». Ноль новых повторения не отключает. */
-export function reviewsPerDay(): number {
-  const s = getSettings();
-  return s.reviewsPerDay ?? (s.newPerDay || DEFAULT_SETTINGS.newPerDay) * 10;
+/** Слов в день: повторения и новые вместе. Пока новое число не выбрано, берём то, что стояло в двух старых настройках. */
+export function wordsPerDay(): number {
+  const { wordsPerDay: w, newPerDay: n, reviewsPerDay: r } = getSettings();
+  if (w !== null) return w;
+  const def = DEFAULT_SETTINGS.newPerDay;
+  if (!r) return n || def;
+  return !n || n === def ? r : Math.min(n, r);
 }
 
-/** Сколько новых фраз (n) и повторений (r) уже сделано сегодня в колоде. */
-function usedToday(deck: string): DeckToday {
-  const d = getSettings().deckToday;
-  return d.date === todayKey() ? (d.decks[deck] ?? { n: 0, r: 0 }) : { n: 0, r: 0 };
+/** За сколько дней сегодня норма у колоды: 1, а после пропуска — плюс по одной за каждый пропущенный день. */
+function daysDue(deck: string): number | null {
+  const d = getSettings().deckDays[deck];
+  if (!d) return null; // колодой ещё не занимались — копить нечего
+  const today = todayKey();
+  return d.date === today ? d.k : Math.max(1, daysBetween(d.date, today));
 }
 
-/** Записать оценку в дневной счётчик колоды (новая карточка или повторение). Две стороны новой фразы — одна фраза. */
-export function bumpDeckToday(deck: string, wasNew: boolean, phraseId: string): Settings['deckToday'] {
-  const k = todayKey();
-  const cur = getSettings().deckToday;
-  const decks = cur.date === k ? { ...cur.decks } : {};
-  const u = decks[deck] ?? { n: 0, r: 0 };
-  const ids = u.ids ?? [];
-  if (!wasNew) decks[deck] = { ...u, r: u.r + 1 };
-  else if (!ids.includes(phraseId)) decks[deck] = { n: u.n + 1, r: u.r, ids: [...ids, phraseId] };
-  return { date: k, decks };
+/** Записать фразу в сегодняшний день колоды. Занимались «Всеми колодами» — день засчитан каждой из них (decks). */
+export function bumpDeckDay(deck: string, phraseId: string, decks: string[] = []): Settings['deckDays'] {
+  const date = todayKey();
+  const out = { ...getSettings().deckDays };
+  for (const d of new Set([deck, ...decks])) {
+    if (out[d]?.date !== date) out[d] = { date, k: daysDue(d) ?? 1, ids: [] };
+  }
+  const cur = out[deck];
+  if (!cur.ids.includes(phraseId)) out[deck] = { ...cur, ids: [...cur.ids, phraseId] };
+  return out;
 }
 
 let extraNext = false;
@@ -54,39 +59,26 @@ export function inScope(phrases: Phrase[]): Phrase[] {
 }
 
 /**
- * Очередь на сегодня. Каждая колода считается отдельно по одним и тем же правилам и со своими дневными лимитами;
- * режим «Все колоды» — просто сумма очередей всех колод, поэтому колоды ведут себя одинаково.
+ * Очередь на сегодня: выбранное число слов — и для одной колоды, и для «Всех колод» вместе (не сумма по колодам).
+ * Пропущенный день добавляет ещё одну такую норму.
  */
 export function todayQueue(phrases: Phrase[], cards: CardRec[], extra = false): Queue {
-  const s = getSettings();
-  const scope = inScope(phrases);
-  const created = new Map(phrases.map((p) => [p.id, p.createdAt]));
-  const byDeck = new Map<string, Set<string>>();
-  for (const p of scope) {
-    if (p.known) continue;
-    const set = byDeck.get(p.deck);
-    if (set) set.add(p.id);
-    else byDeck.set(p.deck, new Set([p.id]));
-  }
-  const out: Queue = { due: [], fresh: [] };
-  for (const [deck, ids] of byDeck) {
-    const u = usedToday(deck);
-    const revLeft = Math.max(0, reviewsPerDay() - u.r);
-    const doneToday = u.n * directionsOf(s.direction).length + u.r; // карточек: у новой фразы их одна или две
-    const q = buildQueue(cards, created, {
-      directions: directionsOf(s.direction),
-      newLimit: Math.max(0, s.newPerDay - u.n),
-      startedToday: new Set(u.ids),
-      reviewLimit: extra ? undefined : revLeft,
-      reviewsPerDay: extra ? undefined : reviewsPerDay(),
-      aheadLimit: extra ? Math.max(10, s.newPerDay) : Math.min(Math.max(0, s.newPerDay - doneToday), revLeft),
-      phraseIds: ids,
-    });
-    out.due.push(...q.due);
-    out.fresh.push(...q.fresh);
-  }
-  out.due.sort((a, b) => a.fsrs.due - b.fsrs.due);
-  return out;
+  const words = wordsPerDay();
+  const scope = inScope(phrases).filter((p) => !p.known);
+  const decks = [...new Set(scope.map((p) => p.deck))];
+  const { deckDays, direction } = getSettings();
+  const done = new Set(decks.flatMap((d) => (deckDays[d]?.date === todayKey() ? deckDays[d].ids : [])));
+  const days = decks.map(daysDue).filter((k) => k !== null);
+  const norm = words * (days.length ? Math.min(...days) : 1);
+  return buildQueue(cards, new Map(phrases.map((p) => [p.id, p.createdAt])), {
+    directions: directionsOf(direction),
+    limit: extra ? words : Math.max(0, norm - done.size),
+    aheadLimit: extra ? words : Math.max(0, words - done.size),
+    done,
+    extra,
+    phraseDeck: new Map(scope.map((p) => [p.id, p.deck])),
+    phraseIds: new Set(scope.map((p) => p.id)),
+  });
 }
 
 export const HARD_LIMIT = 20;
@@ -133,10 +125,12 @@ export const homeScreen: Screen = async (root) => {
   const shown = inScope(phrases); // на небе — огоньки той же колоды, что и в повторении
   const active = new Set(shown.filter((p) => !p.known).map((p) => p.id));
   const wait = nextDueIn(cards.filter((c) => active.has(c.phraseId)));
-  const canMore = !empty && !ready && todayQueue(phrases, cards, true).due.length > 0;
+  const more = !empty && !ready ? todayQueue(phrases, cards, true) : null;
+  const canMore = !!more && more.due.length + more.fresh.length > 0;
 
+  const waiting = cards.some((c) => active.has(c.phraseId) && (isNew(c) || isDue(c))); // норма пройдена, а слова ещё есть
   const calmNote = (w: number | null): string =>
-    w !== null ? t('Небо спокойно. Следующий огонёк загорится через {t}.', { t: formatInterval(w) }) : 'Небо спокойно.';
+    waiting ? 'На сегодня всё. Следующие слова придут завтра.' : w !== null ? t('Небо спокойно. Следующий огонёк загорится через {t}.', { t: formatInterval(w) }) : 'Небо спокойно.';
   const note = empty
     ? 'Здесь пока пусто. Каждая фраза станет огоньком.'
     : ready

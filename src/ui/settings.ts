@@ -1,6 +1,6 @@
 import { folderEnabled, getMeta, onStatusChange, saveToFolder } from '../storage/folderStore';
 import { pickFolderFlow } from './folder';
-import { reviewsPerDay } from './home';
+import { wordsPerDay } from './home';
 import { isNative, nativeEngines, nativeOpenInstall, nativeOpenSettings, nativeVoices } from '../speech/native';
 import { speakText } from '../speech/tts';
 import { speechSupported, voiceMatchesLang, watchVoices } from '../speech/voices';
@@ -30,9 +30,8 @@ export const settingsScreen: Screen = (root) => {
       <label>Язык интерфейса
         <select id="lang" data-user><option value="ru">Русский</option><option value="en">English</option></select>
       </label>
-      <label>Новых фраз в день <input type="number" id="newPerDay" min="0" max="200" inputmode="numeric" value="${s.newPerDay}"></label>
-      <label>Повторений в день <input type="number" id="reviewsPerDay" min="0" max="2000" inputmode="numeric" value="${reviewsPerDay()}"></label>
-      <p class="muted" id="rpd-help">Если накопится столько повторений, новые фразы не добавляются, пока вы их не разберёте.</p>
+      <label>Слов в день <input type="number" id="wordsPerDay" min="1" max="200" inputmode="numeric" value="${wordsPerDay()}"></label>
+      <p class="muted">Столько слов приходит за день: сначала повторения, потом новые. У каждой колоды своя норма, у «Всех колод» — такая же одна на всех. Пропустите день — на следующий придёт вдвое больше.</p>
       <label>Направление повторения
         <select id="dir">
           <option value="both">Оба: EN→RU и RU→EN</option>
@@ -100,22 +99,11 @@ export const settingsScreen: Screen = (root) => {
     deckSel.addEventListener('change', () => void patchSettings({ deck: deckSel.value }));
   });
   $(root, '#auto').addEventListener('change', (e) => void patchSettings({ autoSpeak: (e.target as HTMLInputElement).checked }));
-  $(root, '#newPerDay').addEventListener('change', (e) => {
-    const n = Math.max(0, Math.min(200, Math.floor(Number((e.target as HTMLInputElement).value) || 0)));
-    // Пока лимит повторений не менялся вручную, он остаётся в 10 раз больше новых.
-    void patchSettings({ newPerDay: n });
-    if (getSettings().reviewsPerDay === null) $<HTMLInputElement>(root, '#reviewsPerDay').value = String(reviewsPerDay());
-  });
-  $(root, '#reviewsPerDay').addEventListener('change', (e) => {
-    const raw = (e.target as HTMLInputElement).value.trim();
-    if (raw === '') {
-      void patchSettings({ reviewsPerDay: null });
-      (e.target as HTMLInputElement).value = String(reviewsPerDay());
-      return;
-    }
-    const n = Math.max(0, Math.min(2000, Math.floor(Number(raw) || 0)));
-    void patchSettings({ reviewsPerDay: n });
-    (e.target as HTMLInputElement).value = String(n);
+  $(root, '#wordsPerDay').addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const n = Math.min(200, Math.floor(Number(input.value) || 0));
+    if (n >= 1) void patchSettings({ wordsPerDay: n });
+    input.value = String(wordsPerDay()); // пусто или ноль — остаётся прежнее число
   });
 
   // ---- голоса ----

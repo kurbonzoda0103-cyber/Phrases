@@ -64,7 +64,7 @@ const EN: Record<string, string> = {
   'Или одну фразу': 'Or a single phrase',
   'Здесь пока пусто. Каждая фраза станет огоньком.': 'It is empty here for now. Every phrase will become a light.',
   'Коснитесь огонька — он произнесёт свою фразу.': 'Tap a light and it will say its phrase.',
-  'На сегодня достаточно: дневной лимит повторений выполнен.': 'Enough for today: the daily review limit is done.',
+  'На сегодня всё. Следующие слова придут завтра.': 'All done for today. The next words come tomorrow.',
   'Небо спокойно.': 'The sky is calm.',
   'Небо спокойно. Следующий огонёк загорится через {t}.': 'The sky is calm. The next light comes on in {t}.',
   'Дни, когда вы занимались, за последнюю неделю': 'Days you practised in the last week',
@@ -153,10 +153,9 @@ const EN: Record<string, string> = {
   'Как в системе': 'System',
   'Светлая': 'Light',
   'Тёмная': 'Dark',
-  'Новых фраз в день': 'New phrases per day',
-  'Повторений в день': 'Reviews per day',
-  'Если накопится столько повторений, новые фразы не добавляются, пока вы их не разберёте.':
-    'When this many reviews pile up, new phrases are not added until you clear them.',
+  'Слов в день': 'Words per day',
+  'Столько слов приходит за день: сначала повторения, потом новые. У каждой колоды своя норма, у «Всех колод» — такая же одна на всех. Пропустите день — на следующий придёт вдвое больше.':
+    'This many words come each day: reviews first, then new ones. Each deck has its own amount; “All decks” has the same single amount for all of them. Skip a day and the next one brings twice as many.',
   'Направление повторения': 'Review direction',
   'Оба: EN→RU и RU→EN': 'Both: EN→RU and RU→EN',
   'EN → RU (вижу английский)': 'EN → RU (I see English)',

@@ -5,7 +5,7 @@ import { isNew, previewIntervals, review, todayKey, GRADES, type Grade } from '.
 import { playSide, stopAll } from '../speech/player';
 import type { CardRec, Lang, Phrase, Settings } from '../types';
 import { $, ECHO_MARK, esc, getSettings, go, patchSettings, toast, type Screen } from './ctx';
-import { bumpDeckToday, hardQueue, takeExtra, todayQueue } from './home';
+import { bumpDeckDay, hardQueue, inScope, takeExtra, todayQueue } from './home';
 
 const GRADE_LABEL: Record<Grade, string> = { again: 'Снова', hard: 'Трудно', good: 'Хорошо', easy: 'Легко' };
 const SOON_MS = 20 * 60000; // карточки, которые вернутся в течение 20 минут, остаются в этой сессии
@@ -122,8 +122,8 @@ export const reviewScreen: Screen = async (root, param) => {
     if (busy || queue[0] !== c) return; // уже оценена (двойное нажатие)
     busy = true;
     stopAll();
-    const { newToday, reviewsToday, deckToday, reviewDays } = getSettings();
-    last = { card: c, queue: [...queue], counters: { newToday, reviewsToday, deckToday, reviewDays } };
+    const { deckDays, reviewDays } = getSettings();
+    last = { card: c, queue: [...queue], counters: { deckDays, reviewDays } };
     const wasNew = isNew(c);
     const now = new Date();
     const updated: CardRec = { ...c, fsrs: review(c.fsrs, g, now) };
@@ -132,15 +132,10 @@ export const reviewScreen: Screen = async (root, param) => {
     if (updated.fsrs.due - now.getTime() < SOON_MS) queue.push(updated);
     try {
       await saveCards([updated]);
-      const cur = getSettings();
-      const st = cur.newToday;
-      const count = (st.date === todayKey() ? st.count : 0) + (wasNew ? 1 : 0);
-      const rv = cur.reviewsToday;
-      const extra = hardOnly && !wasNew; // повторение трудных не расходует дневной лимит
+      const extra = hardOnly && !wasNew; // повторение трудных не расходует дневную норму
+      const decks = hardOnly ? [] : inScope(phrases).map((p) => p.deck);
       await patchSettings({
-        newToday: wasNew ? { date: todayKey(), count } : st,
-        reviewsToday: wasNew || extra ? rv : { date: todayKey(), count: (rv.date === todayKey() ? rv.count : 0) + 1 },
-        deckToday: extra ? cur.deckToday : bumpDeckToday(byId.get(c.phraseId)?.deck ?? '', wasNew, c.phraseId),
+        deckDays: extra ? deckDays : bumpDeckDay(byId.get(c.phraseId)?.deck ?? '', c.phraseId, decks),
         reviewDays: addReviewDay(getSettings().reviewDays, todayKey()),
       });
     } catch {

@@ -48,17 +48,18 @@ export interface VoiceSetting {
   rate: number;
 }
 
-/** Что сделано в колоде за день. */
-export interface DeckToday {
-  n: number; // начато новых фраз
-  r: number; // повторений (карточек)
-  ids?: string[]; // какие фразы начаты: вторая сторона той же фразы новой уже не считается
+/** Последний день занятий в колоде. */
+export interface DeckDay {
+  date: string; // ГГГГ-ММ-ДД
+  k: number; // за сколько дней была норма: 1, а после пропуска — плюс по одной за каждый пропущенный день
+  ids: string[]; // какие фразы в этот день были
 }
 
 export interface Settings {
   autoSpeak: boolean;
-  newPerDay: number;
-  reviewsPerDay: number | null; // максимум повторений в день; null = автоматически, в 10 раз больше новых
+  wordsPerDay: number | null; // слов в день: повторения и новые вместе; null = ещё не выбрано, берётся из двух старых настроек
+  newPerDay: number; // старая настройка (до 1.31)
+  reviewsPerDay: number | null; // старая настройка (до 1.31)
   direction: DirectionSetting;
   deck: string; // '' = все колоды
   lang: 'ru' | 'en'; // язык интерфейса
@@ -66,13 +67,12 @@ export interface Settings {
   voices: Record<Lang, VoiceSetting>;
   ttsEngine: string; // движок синтеза речи Android ('' = по умолчанию)
   reviewDays: string[]; // дни, когда вы занимались (ГГГГ-ММ-ДД), для точек на главном экране
-  newToday: { date: string; count: number };
-  reviewsToday: { date: string; count: number }; // сколько повторений уже сделано сегодня
-  deckToday: { date: string; decks: Record<string, DeckToday> }; // то же по каждой колоде: лимиты у всех колод одинаковые и свои
+  deckDays: Record<string, DeckDay>; // последний день занятий каждой колоды
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   autoSpeak: true,
+  wordsPerDay: null,
   newPerDay: 8,
   reviewsPerDay: null,
   direction: 'both',
@@ -82,9 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voices: { en: { uri: '', rate: 0.9 }, ru: { uri: '', rate: 1 } },
   ttsEngine: '',
   reviewDays: [],
-  newToday: { date: '', count: 0 },
-  reviewsToday: { date: '', count: 0 },
-  deckToday: { date: '', decks: {} },
+  deckDays: {},
 };
 
 export const DEFAULT_DECK = 'Основная';

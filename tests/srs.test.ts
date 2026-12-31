@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildQueue,
+  daysBetween,
   formatInterval,
   fromFsrs,
   isDue,
@@ -80,21 +81,21 @@ describe('очередь на день', () => {
   const news = Array.from({ length: 12 }, (_, i) => card(`p${i}`, 'en-ru'));
 
   it('лимит новых фраз', () => {
-    const q = buildQueue(news, created, { directions: ['en-ru'], newLimit: 8, now: T0, random: () => 0.5 });
+    const q = buildQueue(news, created, { directions: ['en-ru'], limit: 8, now: T0, random: () => 0.5 });
     expect(q.fresh).toHaveLength(8);
     expect(q.due).toHaveLength(0);
   });
 
   it('берёт самые старые новые фразы', () => {
-    const q = buildQueue(news, created, { directions: ['en-ru'], newLimit: 3, now: T0 });
+    const q = buildQueue(news, created, { directions: ['en-ru'], limit: 3, now: T0 });
     expect(q.fresh.map((c) => c.phraseId).sort()).toEqual(['p0', 'p1', 'p2']);
   });
 
-  it('фразы, добавленные сегодня, доступны сегодня сверх лимита новых', () => {
+  it('из новых первыми идут добавленные сегодня, но не сверх нормы', () => {
     const t0 = T0.getTime();
     const mk = new Map<string, number>([['old', t0 - 3 * DAY], ['n1', t0 - 1000], ['n2', t0 - 500]]);
     const cs = [card('old', 'en-ru'), card('n1', 'en-ru'), card('n2', 'en-ru')];
-    const q = buildQueue(cs, mk, { directions: ['en-ru'], newLimit: 0, now: T0 });
+    const q = buildQueue(cs, mk, { directions: ['en-ru'], limit: 2, now: T0 });
     expect(q.fresh.map((c) => c.phraseId).sort()).toEqual(['n1', 'n2']);
   });
 
@@ -102,9 +103,9 @@ describe('очередь на день', () => {
     const base = review(newFsrsData(T0), 'easy', T0);
     const mk = (id: string, days: number) => card(id, 'en-ru', { ...base, due: T0.getTime() + days * DAY });
     const cs = [mk('a', 7), mk('b', 3), mk('c', 9)];
-    const q = buildQueue(cs, created, { directions: ['en-ru'], newLimit: 0, aheadLimit: 2, now: T0 });
+    const q = buildQueue(cs, created, { directions: ['en-ru'], limit: 5, aheadLimit: 2, now: T0 });
     expect(q.due.map((c) => c.phraseId)).toEqual(['b', 'a']);
-    const none = buildQueue(cs, created, { directions: ['en-ru'], newLimit: 0, aheadLimit: 0, now: T0 });
+    const none = buildQueue(cs, created, { directions: ['en-ru'], limit: 5, aheadLimit: 0, now: T0 });
     expect(none.due).toHaveLength(0);
   });
 
@@ -112,19 +113,19 @@ describe('очередь на день', () => {
     const mk = new Map<string, number>([['e1', 1], ['e2', 2], ['e3', 3], ['c1', 4], ['c2', 5]]);
     const deck = new Map<string, string>([['e1', 'English'], ['e2', 'English'], ['e3', 'English'], ['c1', 'Cyber'], ['c2', 'Cyber']]);
     const cs = ['e1', 'e2', 'e3', 'c1', 'c2'].map((id) => card(id, 'en-ru'));
-    const q = buildQueue(cs, mk, { directions: ['en-ru'], newLimit: 2, phraseDeck: deck, now: new Date('2026-03-12T09:00:00'), random: () => 0.9 });
+    const q = buildQueue(cs, mk, { directions: ['en-ru'], limit: 2, phraseDeck: deck, now: new Date('2026-03-12T09:00:00'), random: () => 0.9 });
     expect(q.fresh.map((c) => deck.get(c.phraseId)).sort()).toEqual(['Cyber', 'English']);
   });
 
   it('направления учитываются, прогресс у каждого свой', () => {
     const both = [card('p0', 'en-ru'), card('p0', 'ru-en')];
-    const onlyRu = buildQueue(both, created, { directions: ['ru-en'], newLimit: 8, now: T0 });
+    const onlyRu = buildQueue(both, created, { directions: ['ru-en'], limit: 8, now: T0 });
     expect(onlyRu.fresh.map((c) => c.dir)).toEqual(['ru-en']);
     const reviewed = review(newFsrsData(T0), 'good', T0);
     const mixed = [card('p0', 'en-ru', reviewed), card('p0', 'ru-en')];
-    const q = buildQueue(mixed, created, { directions: ['en-ru', 'ru-en'], newLimit: 8, now: new Date(reviewed.due) });
+    const q = buildQueue(mixed, created, { directions: ['en-ru', 'ru-en'], limit: 8, now: new Date(reviewed.due) });
     expect(q.due.map((c) => c.dir)).toEqual(['en-ru']);
-    expect(q.fresh.map((c) => c.dir)).toEqual(['ru-en']);
+    expect(q.fresh).toHaveLength(0); // вторая сторона той же фразы — в другой день
   });
 
   it('карточка в режиме повторения с сроком «сегодня» уже на сегодня; завтрашняя — нет', () => {
@@ -136,7 +137,7 @@ describe('очередь на день', () => {
   });
 
   it('фильтр по колоде', () => {
-    const q = buildQueue(news, created, { directions: ['en-ru'], newLimit: 99, phraseIds: new Set(['p1']), now: T0 });
+    const q = buildQueue(news, created, { directions: ['en-ru'], limit: 99, phraseIds: new Set(['p1']), now: T0 });
     expect(q.fresh.map((c) => c.phraseId)).toEqual(['p1']);
   });
 
@@ -145,7 +146,7 @@ describe('очередь на день', () => {
   });
 });
 
-describe('лимит повторений в день', () => {
+describe('норма слов на день', () => {
   const mk = (id: string, due: number, state: number): CardRec => ({
     id,
     phraseId: id,
@@ -153,28 +154,23 @@ describe('лимит повторений в день', () => {
     fsrs: { ...newFsrsData(T0), state, due },
   });
   const created = (ids: string[]) => new Map(ids.map((i) => [i, 1]));
-  const base = { directions: ['en-ru' as const], newLimit: 5, now: T0 };
+  const base = { directions: ['en-ru' as const], now: T0 };
 
-  it('показывает не больше лимита, самые просроченные первыми', () => {
+  it('показывает не больше нормы, самые просроченные первыми', () => {
     const cards = [mk('c', T0.getTime() - 1 * DAY, 2), mk('a', T0.getTime() - 5 * DAY, 2), mk('b', T0.getTime() - 3 * DAY, 2)];
-    const q = buildQueue(cards, created(['a', 'b', 'c']), { ...base, reviewLimit: 2 });
+    const q = buildQueue(cards, created(['a', 'b', 'c']), { ...base, limit: 2 });
     expect(q.due.map((c) => c.id)).toEqual(['a', 'b']);
   });
 
-  it('накопилось столько же, сколько лимит, или больше — новых нет', () => {
-    const dues = Array.from({ length: 10 }, (_, i) => mk('d' + i, T0.getTime() - DAY, 2));
-    const fresh = [mk('n1', 0, 0), mk('n2', 0, 0)];
-    const ids = [...dues, ...fresh].map((c) => c.id);
-    const at = buildQueue([...dues, ...fresh], created(ids), { ...base, reviewsPerDay: 10, reviewLimit: 10 });
-    expect(at.fresh).toHaveLength(0);
-    const below = buildQueue([...dues.slice(0, 9), ...fresh], created(ids), { ...base, reviewsPerDay: 10, reviewLimit: 10 });
-    expect(below.fresh).toHaveLength(2);
+  it('повторения и новые вместе укладываются в норму', () => {
+    const dues = Array.from({ length: 9 }, (_, i) => mk('d' + i, T0.getTime() - DAY, 2));
+    const cards = [...dues, mk('n1', 0, 0), mk('n2', 0, 0)];
+    const q = buildQueue(cards, created(cards.map((c) => c.id)), { ...base, limit: 10 });
+    expect([q.due.length, q.fresh.length]).toEqual([9, 1]);
   });
 
-  it('без лимитов работает как раньше', () => {
-    const cards = [mk('a', T0.getTime() - DAY, 2), mk('n', 0, 0)];
-    const q = buildQueue(cards, created(['a', 'n']), base);
-    expect(q.due).toHaveLength(1);
-    expect(q.fresh).toHaveLength(1);
+  it('дней между датами', () => {
+    expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3);
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
   });
 });

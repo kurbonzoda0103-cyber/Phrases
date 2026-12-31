@@ -28,5 +28,5 @@ it('трудные: не больше 20 за раз, первыми давно 
 
 it('пометка не меняет обычное повторение', () => {
   const cards = cardsFor('a');
-  expect(todayQueue([phrase('a', { hard: true })], cards).fresh).toHaveLength(2);
+  expect(todayQueue([phrase('a', { hard: true })], cards).fresh).toHaveLength(1);
 });
